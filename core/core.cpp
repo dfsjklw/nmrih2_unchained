@@ -622,16 +622,20 @@ static void SortMods() {
     Settle();
 }  // new ones come last
 
-static void FindMods() {
+static std::vector<std::wstring> ModFolders() {
     std::vector<std::wstring> ids;
     WIN32_FIND_DATAW fd;
     HANDLE h = FindFirstFileW((g_root + L"\\mods\\*").c_str(), &fd);
-    if (h == INVALID_HANDLE_VALUE) return;
+    if (h == INVALID_HANDLE_VALUE) return ids;
     do
         if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && fd.cFileName[0] != L'.') ids.push_back(fd.cFileName);
     while (FindNextFileW(h, &fd));
     FindClose(h);
-    for (auto& id : ids) {
+    return ids;
+}
+
+static void FindMods() {
+    for (auto& id : ModFolders()) {
         if (Ini(MainIni(), L"Remove", id.c_str()) == L"1" && !addon::BuiltIn(id) &&
             addon::Recycle(g_root + L"\\mods\\" + id)) {
             for (auto* s : {L"Remove", L"Mods", L"Native", L"Order"})

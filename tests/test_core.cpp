@@ -2218,6 +2218,51 @@ int wmain(int argc, wchar_t** argv) {
             Click(ui::Yes);
             Check(mine() == g_mods.end() && !fs::exists(fs::path(g_root) / L"mods" / L"my-mod"), "removed");
         }
+        {  // Copied into the folder by hand while the game runs.
+            const fs::path mods = fs::path(g_root) / L"mods", away = dl / L"linked";
+            const auto count = g_mods.size();
+            NoticeMods();
+            NoticeMods();
+            Check(g_mods.size() == count, "nothing new, nothing added");
+            fs::create_directories(mods / L"by-hand");
+            write(mods / L"by-hand" / L"notes.txt", "x");
+            NoticeMods();
+            NoticeMods();
+            Check(g_mods.size() == count, "a folder without mod.ini is no mod");
+            WritePrivateProfileStringW(L"Mods", L"by-hand", L"1", MainIni().c_str());
+            write(mods / L"by-hand" / L"mod.ini", "[Mod]\nId=by-hand\nName=By hand\nVersion=1\n");
+            Click(ui::Mod + 1);
+            const std::wstring chosen = ChosenId();
+            NoticeMods();
+            Check(!needs::Find(L"by-hand"), "a new folder may still be copying");
+            write(mods / L"by-hand" / L"more.txt", "more");
+            NoticeMods();
+            Check(!needs::Find(L"by-hand"), "and is left alone while it grows");
+            g_session.on = true;
+            NoticeMods();
+            g_session.on = false;
+            Check(!needs::Find(L"by-hand"), "or while on a server");
+            NoticeMods();
+            Mod* hand = needs::Find(L"by-hand");
+            Check(hand && !hand->enabled && !WantEnabled(*hand) && g_mods.size() == count + 1,
+                  "then it shows up, switched off");
+            Check(ChosenId() == chosen, "and the chosen mod stays chosen");
+            NoticeMods();
+            NoticeMods();
+            Check(g_mods.size() == count + 1, "only once");
+            fs::create_directories(away);
+            write(away / L"mod.ini", "[Mod]\nId=linked\nName=Linked\nVersion=1\n");
+            _wsystem((L"mklink /J \"" + (mods / L"linked").wstring() + L"\" \"" + away.wstring() + L"\" >nul").c_str());
+            NoticeMods();
+            NoticeMods();
+            Mod* link = needs::Find(L"linked");
+            Check(link && share::Scan(link->dir), "a link to a folder elsewhere works too");
+            Check(addon::Recycle((mods / L"linked").wstring()) && fs::exists(away / L"mod.ini"),
+                  "and removing it leaves that folder alone");
+            g_mods.remove_if([](auto& x) { return x.id == L"by-hand" || x.id == L"linked"; });
+            fs::remove_all(mods / L"by-hand");
+            for (auto* x : {L"by-hand", L"linked"}) WritePrivateProfileStringW(L"Mods", x, nullptr, MainIni().c_str());
+        }
         {  // A core mod: the player installs it by hand and allows that exact file.
             const auto real = fs::path(g_root) / L"mods" / L"source-maps" / L"mod.dll";
             const std::string nat =

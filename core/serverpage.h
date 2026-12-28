@@ -690,6 +690,11 @@ static void Tick() {
     } else if (active == N("UnchainedMods")) {
         servers::p.active = false;
         servers::p.mods = true;
+        static ULONGLONG looked;
+        if (now - looked > 1000 && !drag::g_now.down) {
+            looked = now;
+            NoticeMods();
+        }
         TickMods();
         servers::Questions(g.root);
     } else {

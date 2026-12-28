@@ -239,6 +239,37 @@ static void InstallChosen() {
     };
 }
 
+// mods somebody copied in while we were running. waits till the folder stops growing
+static void NoticeMods() {
+    if (g_session.on || GetEnvironmentVariableW(L"UNCHAINED_NO_MODS", nullptr, 0)) return;
+    static std::map<std::wstring, uint64_t> growing;
+    std::map<std::wstring, uint64_t> now;
+    const std::wstring chosen = ChosenId();
+    bool any = false;
+    for (auto& id : ModFolders()) {
+        const std::wstring dir = g_root + L"\\mods\\" + id;
+        if (std::any_of(g_mods.begin(), g_mods.end(), [&](auto& m) { return !_wcsicmp(m.id.c_str(), id.c_str()); }) ||
+            !PathFileExistsW((dir + L"\\mod.ini").c_str()))
+            continue;
+        const uint64_t size = addon::Bytes(dir);
+        const auto was = growing.find(id);
+        if (was == growing.end() || was->second != size) {
+            now[id] = size;
+            continue;
+        }
+        WritePrivateProfileStringW(L"Mods", id.c_str(), L"0", MainIni().c_str());
+        g_mainStamp = Stamp(MainIni());
+        ReadMod(id);
+        Log("found %s", Narrow(id).c_str());
+        any = true;
+    }
+    growing = std::move(now);
+    if (!any) return;
+    SortMods();
+    ChooseId(chosen);
+    g_menuDirty = true;
+}
+
 static void AllowNative(Mod& m) {
     if (!m.native || m.allowed || m.locked) return;
     WritePrivateProfileStringW(L"Native", m.id.c_str(), addon::Hash(NativeFile(m)).c_str(), MainIni().c_str());
