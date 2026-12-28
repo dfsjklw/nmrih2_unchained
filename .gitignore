@@ -11,3 +11,4 @@ setup.log
 # Made by others
 *.bsp
 addons/
+__pycache__/
