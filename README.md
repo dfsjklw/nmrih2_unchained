@@ -79,16 +79,11 @@ The only mod that comes with Unchained, off by default. It brings back XP, level
 
 Each of these has its own page with a download and instructions. They also work as examples if you want to make your own.
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/backpack.jpg" alt="Backpack"><br>Backpack</td>
-    <td width="50%"><img src="docs/images/vote.jpg" alt="Map Vote"><br>Map Vote</td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="https://youtu.be/jyYJuYgBSqg"><img src="docs/images/kz.jpg" alt="KZ run with Source movement"></a><br><a href="https://youtu.be/jyYJuYgBSqg">KZ run with Source movement (video)</a></td>
-    <td width="50%"><img src="docs/images/miku.jpg" alt="Hatsune Miku Responder"><br>Hatsune Miku Responder</td>
-  </tr>
-</table>
+| ![Backpack](docs/images/backpack.jpg) | ![Map Vote](docs/images/vote.jpg) |
+| :--- | :--- |
+| Backpack | Map Vote |
+| [![KZ run with Source movement](docs/images/kz.jpg)](https://youtu.be/jyYJuYgBSqg) | ![Hatsune Miku Responder](docs/images/miku.jpg) |
+| [KZ run with Source movement (video)](https://youtu.be/jyYJuYgBSqg) | Hatsune Miku Responder |
 
 - [Source Movement](https://github.com/dysphie/nmr2u_source-movement): bhop, air strafing and the rest of Source's movement
 - [Map Vote](https://github.com/dysphie/nmr2u_map-vote): `rtv` and `nominate`
