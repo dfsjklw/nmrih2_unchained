@@ -52,7 +52,7 @@ static Plan Compare(const net::Info& i) {
         Mod* m = nullptr;
         for (auto& x : g_mods)
             if (Utf8(x.id) == w.id) m = &x;
-        if (!m || Utf8(m->version) != w.version || !Synced(*m) || !m->error.empty() || (m->native && !m->allowed) ||
+        if (!m || Utf8(m->version) != w.version || !Synced(*m) || !m->error.empty() || (m->Guarded() && !m->allowed) ||
             (!w.hash.empty() && [&] {
                 const auto mine = PackageOf(*m, true);
                 return !mine || mine->hash != w.hash;
@@ -81,12 +81,12 @@ static Plan Compare(const net::Info& i) {
                                 (w.url.empty() ? L"" : L"   " + Wide(w.url)));
             std::wstring from = Wide(w.url);
             if (from.starts_with(L"https://")) from = from.substr(8, from.find(L'/', 8) - 8);
-            if (from.empty()) from = other ? L"Outdated" : m && m->native && !m->allowed ? L"Not allowed" : L"Missing";
+            if (from.empty()) from = other ? L"Outdated" : m && m->Guarded() && !m->allowed ? L"Not allowed" : L"Missing";
             p.core.push_back({Wide(w.name), (other ? m->version + L" > " : L"") + Wide(w.version), from,
                               m ? m->id : L"", m ? m->thumb : L"", true});
             continue;
         }
-        if (m->native) p.core.push_back({m->name, m->version, L"Installed", m->id, m->thumb});
+        if (m->Guarded()) p.core.push_back({m->name, m->version, L"Installed", m->id, m->thumb});
         if (!m->enabled) {
             p.on.push_back(m->name);
             p.enable.push_back({m->name, m->version, L"", m->id, m->thumb});
@@ -107,6 +107,12 @@ static Plan Compare(const net::Info& i) {
             std::none_of(i.mods.begin(), i.mods.end(), [&](auto& w) { return w.id == Utf8(m.id); })) {
             p.off.push_back(m.name);
             p.disable.push_back({m.name, m.version, L"", m.id, m.thumb});
+        }
+    for (auto& m : g_mods)  // switching these off does nothing till a restart
+        if (m.mounted && !Stays(i, m) &&
+            std::none_of(i.mods.begin(), i.mods.end(), [&](auto& w) { return w.id == Utf8(m.id); })) {
+            p.missing.push_back(m.name + L": switch it off and restart");
+            p.core.push_back({m.name, m.version, L"Switch off, restart", m.id, m.thumb, true});
         }
     return p;
 }
@@ -153,7 +159,7 @@ static void Invite(const net::Info& i) {
         if (g_mods.size() == n) continue;
         Mod& m = g_mods.back();
         if (!Synced(m)) m.side = Mod::Both;
-        if (m.native) m.error = L"Not allowed";
+        if (m.Guarded()) m.error = L"Not allowed";
         g_visit.guests.push_back(id);
         Log("%s: from the server", Narrow(m.name).c_str());
     }

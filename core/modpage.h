@@ -323,6 +323,8 @@ static void* Grip() {
     return all;
 }  // the usual three lines: this can be dragged
 
+static const wchar_t* Kind(const Mod& m) { return m.native ? L"C++" : m.paks.empty() ? L"LUAU" : L"PAK"; }
+
 static void FillList() {
     const auto& s = g_ui.s;
     Ask(g.list, "ClearChildren");
@@ -347,7 +349,7 @@ static void FillList() {
         void* check = Checkbox(r.on, !m.locked && (m.enabled || wrong.empty()), &r.check);
         Put(line, check, {0, 0, 16, 0}, Left, Middle);
         r.body = Line(Picture(m), m.name, wrong.empty() ? m.version + (m.locked ? L"   SERVER" : L"") : wrong,
-                      m.native ? L"C++" : L"LUAU", ui::Mod + n, s.mod == n, &r.button, m.native ? kCore : kScript);
+                      Kind(m), ui::Mod + n, s.mod == n, &r.button, m.Guarded() ? kCore : kScript);
         Put(line, r.body, {}, Fill, VFill, 1);
         Put(g.list, line, {0, 0, 12, 8});
         g.rows.push_back(r);
@@ -510,8 +512,8 @@ static void* Slot(Mod* x, const std::wstring& name, const std::wstring& wrong, b
     Show(plate, true, NoHit);
     if (void* i = x ? Picture(*x) : nullptr) Put(over, Sized(i, 84, 84), {14, 0, 0, 0}, Left, Middle);
     Put(text, Words(name, "CSS_Inventory_Title_C"));
-    void* below = Words(!wrong.empty() ? wrong : x && x->native ? L"C++" : L"LUAU", "CSS_BodyText_14_C");
-    g.tints.push_back({below, !wrong.empty() ? kAlarm : x && x->native ? kCore : kScript});
+    void* below = Words(!wrong.empty() ? wrong : x ? Kind(*x) : L"LUAU", "CSS_BodyText_14_C");
+    g.tints.push_back({below, !wrong.empty() ? kAlarm : x && x->Guarded() ? kCore : kScript});
     Put(text, below, {0, 2, 0, 0});
     Put(over, text, {20, 0, 8, 0}, Fill, Middle, 1);
     Put(all, plate);
@@ -573,6 +575,7 @@ static void FillSide() {
         Title(g.side, s.zips[size_t(s.zip)], room);
         Put(g.side,
             Words(addon::Native(g_ui.zips[size_t(s.zip)]) ? L"C++ mod: gets full access to your PC."
+                  : addon::Paks(g_ui.zips[size_t(s.zip)]) ? L"Pak mod: can carry code we can't check."
                                                           : L"Only install mods you trust.",
                   "CSS_BodyText_C", true),
             {0, 20, 8, 24});
@@ -598,7 +601,8 @@ static void FillSide() {
         Put(text, by, {0, 4, 0, 12});
         static constexpr float teal[] = {0.01f, 0.13f, 0.085f}, amber[] = {0.27f, 0.07f, 0.005f},
                                grey[] = {0.06f, 0.06f, 0.057f};
-        Tag(tags, m->native ? L"C++" : L"LUAU", m->native ? amber : teal);
+        Tag(tags, Kind(*m), m->Guarded() ? amber : teal);
+        if (m->native && !m->paks.empty()) Tag(tags, L"PAK", amber);
         if (m->side != Mod::Client) Tag(tags, L"SERVER", grey);
         if (m->side != Mod::Host) Tag(tags, L"CLIENT", grey);
         Put(text, tags);

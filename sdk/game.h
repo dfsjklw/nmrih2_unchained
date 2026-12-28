@@ -34,6 +34,9 @@ constexpr uint32_t GetMaxSpeedSlot = 0x4e8;  // we call it and leave it unhooked
 // UGameplayStatics::OpenLevel(context, FName, bAbsolute, FString options)
 constexpr uint32_t GEngine = 0xa8a7078, GameViewport = 0xc38, FNameCtor = 0x1356e50, OpenLevel = 0x3c66fe0;
 
+// FCoreDelegates::MountPak and what the game binds to it: FPakPlatformFile::HandleMountPakDelegate(FString&, int32)
+constexpr uint32_t MountPakDelegate = 0xa61b4c8, MountPak = 0x237a940;
+
 // Arena building
 constexpr uint32_t WorldFromContext = 0x4401680, SpawnParamsCtor = 0x434fab0, SpawnActor = 0x3dd0cc0,
                    FinishSpawning = 0x37dd8d0, StaticLoadObject = 0x15a03c0, StaticMeshClass = 0x4250380,

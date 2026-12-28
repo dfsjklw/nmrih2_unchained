@@ -24,11 +24,13 @@ Matches are the game's own Unreal listen servers. Unchained adds what goes aroun
 
 ## Mod sync
 Each mod has a list of its files with their SHA-256 hashes, and the hash of that list identifies the version. The client asks for the files it lacks in compressed 32 KB pieces, checks every hash, and keeps the result in `game\Unchained\synced`.
-Only known kinds of files get through: scripts, text, images, sounds, models and maps. A mod to download can have up to 512 MB and 5000 files.
+Only known kinds of files get through: scripts, text, images, sounds, models and maps. Paks and DLLs never do. A mod to download can have up to 512 MB and 5000 files.
 
 ## Scripts
 Each script runs in its own Luau VM. It has no `io`, no `os`, and no way to load a DLL. One script gets 128 MB, all of them share 768 MB, and an event that keeps a script busy for more than half a second ends with an error in the log. An endless loop costs you a hitch.
 Scripts can read and call much of the game through reflection. Anything about accounts, purchases, the network or the console is off limits.
 Mods talk to each other with natives and forwards (`AddNative`, `CallNative`, `Forward`, `OnForward`). If you wrote SourceMod plugins, you already know how this goes.
+
+Paks (`.pak`, `.utoc`, `.ucas`) can carry Blueprint code, so they follow the same rules as C++ mods. Unchained mounts them through the engine's own `MountPak` delegate when the mod is switched on. There's no safe way to unmount one with its assets in use, so switching the mod off needs a restart, and until then you can't join servers that don't allow it.
 
 C++ mods are plain DLLs with everything that implies. Unchained asks before it loads one, remembers its hash, and asks again when the file changes.

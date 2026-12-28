@@ -382,7 +382,7 @@ static void Question() {
         height = 680;
         if (l) {
             void* c = New("ScrollBox");
-            Section(c, L"C++ MODS", q.core, true);
+            Section(c, L"C++ AND PAK MODS", q.core, true);
             Section(c, L"DOWNLOAD", q.get, true);
             Section(c, L"ENABLE", q.enable, true);
             Put(body, c, {0, 0, r ? 16.f : 0.f, 0}, Fill, VFill, 1);

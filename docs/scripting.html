@@ -611,6 +611,9 @@ FromJson(text) -> value
 Log(text) :: Writes a line to unchained.log.
 print(...) :: Works like Log.
 
+# Paks
+> For models, textures, sounds and anything else cooked with Unreal Engine 5.6. Put the .pak, .utoc and .ucas in a paks folder beside mod.ini. Scripts can then use the assets by their /Game/... path. A file with the same path as one of the game's replaces it. Paks can carry code, so players install the mod by hand and allow it again after every change. Servers cannot send it. Switching it off needs a restart.
+
 # C++ mods
 > A C++ mod does what scripts cannot. Put the DLL beside mod.ini and add Native=mod.dll; see sdk\unchained.h. C++ mods have full access to the PC, so players install each one by hand and allow it again after every change. Servers cannot send them. If a script function could cover your case, request it.
 </script>

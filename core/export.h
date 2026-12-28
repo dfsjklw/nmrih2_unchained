@@ -42,7 +42,7 @@ static Exported Export(const std::wstring& root, const std::wstring& dir, const 
             if (!i->is_regular_file()) continue;
             const std::string path = share::ToUtf8(rel), low = share::Lower(path);
             if (low == "config.ini" || low.starts_with("data/")) continue;
-            if (!share::GoodPath(path) && !(native && low == "mod.dll")) {
+            if (!share::GoodPath(path) && !(native && low == "mod.dll") && !IsPak(path)) {
                 r.left.push_back(rel.wstring());
                 continue;
             }

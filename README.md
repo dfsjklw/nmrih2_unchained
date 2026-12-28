@@ -71,10 +71,11 @@ Your mods, settings and progress are in the `game` folder, which the zip doesn't
 
 - Added support for client and server modding via Luau
 - C++ extensions are also supported for anything scripts can't do
+- `.pak` files work too, for custom models, textures and sounds
 - You can toggle and configure mods in the **MODS** tab, and drag them to change their load order
 - To install a mod, drop its zip in Downloads and go to **MODS > ADD MOD**, or put its folder in `game\Unchained\mods`
 - When you join a server, you'll be asked to sync mods and download any you're missing.
-  (C++ mods can do anything to your PC, so you have to install those by hand)
+  (C++ and `.pak` mods can carry code we can't check, so you have to install those by hand)
 - Your other mods are turned off while you're on a server, unless the host ticks **Allow client mods**
 
 

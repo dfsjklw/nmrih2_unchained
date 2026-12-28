@@ -271,8 +271,8 @@ static void NoticeMods() {
 }
 
 static void AllowNative(Mod& m) {
-    if (!m.native || m.allowed || m.locked) return;
-    WritePrivateProfileStringW(L"Native", m.id.c_str(), addon::Hash(NativeFile(m)).c_str(), MainIni().c_str());
+    if (!m.Guarded() || m.allowed || m.locked) return;
+    WritePrivateProfileStringW(L"Native", m.id.c_str(), GuardHash(m).c_str(), MainIni().c_str());
     g_mainStamp = Stamp(MainIni());
     m.allowed = Allowed(m);
     g_menuDirty = true;
@@ -280,8 +280,9 @@ static void AllowNative(Mod& m) {
 }
 
 static void AskNative(Mod& m, Mod& then) {
-    Dialog(L"C++ MOD",
-           {m.name, L"", L"This mod gets full access to your PC.", L"Only enable it if you trust its author."},
+    Dialog(m.native ? L"C++ MOD" : L"PAK MOD",
+           {m.name, L"", m.native ? L"This mod gets full access to your PC." : L"This mod can carry code we can't check.",
+            L"Only enable it if you trust its author."},
            L"ENABLE", L"NEVER MIND");
     g_ui.yes = [id = m.id, id2 = then.id] {
         Mod *x = needs::Find(id), *y = needs::Find(id2);
@@ -310,7 +311,7 @@ static void Switch(Mod& m, bool on) {
         return;
     }
     for (auto* x : all)
-        if (x->native && !x->loaded && !(x->allowed = Allowed(*x))) {
+        if (x->Guarded() && !x->loaded && !(x->allowed = Allowed(*x))) {
             AskNative(*x, m);
             return;
         }
@@ -468,7 +469,8 @@ static void Click(int id) {
             if (!m.locked && (m.enabled || m.error.empty())) {
                 s.modStatus.clear();
                 Switch(m, !m.enabled);
-                if (m.keeps && m.enabled != (&m == guard::g_keeper)) s.modStatus = L"Restart to apply";
+                if ((m.keeps && m.enabled != (&m == guard::g_keeper)) || (m.mounted && !m.enabled))
+                    s.modStatus = L"Restart to apply";
             }
         }
     } else if (id >= ui::Zip)

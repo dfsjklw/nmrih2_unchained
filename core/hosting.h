@@ -60,7 +60,7 @@ static void UpdateInfo();
 // What others need of it. Looking through a large mod takes a while, so only the first time waits for that. Later ones
 // get what we know, and a look in the background tells whether a file changed.
 static std::shared_ptr<share::Package> PackageOf(const Mod& m, bool fresh = false) {
-    if (m.native || !Synced(m)) return nullptr;
+    if (m.Guarded() || !Synced(m)) return nullptr;
 
     struct Known {
         std::shared_ptr<share::Package> package;

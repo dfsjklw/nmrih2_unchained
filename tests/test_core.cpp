@@ -29,6 +29,13 @@ static int g_sent;
 
 static void FakeSend(void*, const void*) { ++g_sent; }
 
+static std::vector<std::pair<std::wstring, int>> g_mounts;
+
+static void* FakeMount(void* self, void* const* path, int order) {
+    g_mounts.push_back({static_cast<const wchar_t*>(path[0]), order});
+    return g_mounts.back().first.ends_with(L"bad.pak") ? nullptr : self;
+}
+
 namespace fake {
 static int clicked;
 
@@ -498,6 +505,11 @@ int wmain(int argc, wchar_t** argv) {
     Stub(off::SendChat.expected, (void*)FakeSend);
     Stub(off::FNameCtor, (void*)FakeName);
     Stub(off::OpenLevel, (void*)FakeOpen);
+    Stub(off::MountPak, (void*)FakeMount);
+    {
+        static void* bound[5]{nullptr, nullptr, nullptr, bound, g_fakeBase + off::MountPak};
+        *reinterpret_cast<void**>(Page(off::MountPakDelegate)) = bound;
+    }
     *static_cast<void**>(Page(off::MoveVt + off::GetMaxSpeedSlot)) = (void*)FakeSpeed;
     *static_cast<void**>(Page(off::MoveVt + off::VtProcessEvent)) = (void*)fake::Nop;
     {
@@ -2262,6 +2274,93 @@ int wmain(int argc, wchar_t** argv) {
             g_mods.remove_if([](auto& x) { return x.id == L"by-hand" || x.id == L"linked"; });
             fs::remove_all(mods / L"by-hand");
             for (auto* x : {L"by-hand", L"linked"}) WritePrivateProfileStringW(L"Mods", x, nullptr, MainIni().c_str());
+        }
+        {  // Paks: by hand and with permission, like a DLL.
+            const fs::path from = dl / L"m" / L"Pak", at = fs::path(g_root) / L"mods" / L"pak-mod";
+            fs::create_directories(from / L"paks");
+            write(from / L"mod.ini", "[Mod]\nId=pak-mod\nName=Pak mod\nVersion=1\nSide=both\n");
+            write(from / L"paks" / L"b.pak", "one");
+            write(from / L"paks" / L"b.ucas", "two");
+            write(from / L"paks" / L"b_s1.ucas", "three");
+            write(from / L"paks" / L"a_P.pak", "four");
+            run(L"..\\paks.zip Pak", L"m");
+            id.clear();
+            Check(addon::Paks(dl / L"paks.zip") && !addon::Native(dl / L"paks.zip") && !addon::Paks(dl / L"good.zip"),
+                  "a pak mod is told apart");
+            Check(addon::Install(g_root, dl / L"paks.zip", id).empty() && id == L"pak-mod", "it installs by hand");
+            ReadMod(id);
+            Mod* pak = needs::Find(L"pak-mod");
+            Check(pak && pak->paks.size() == 2 && pak->Guarded() && !pak->native && !pak->allowed, "not allowed yet");
+            Check(!PackageOf(*pak, true), "and never sent to anybody");
+            auto spot = [&] {
+                int n = 0;
+                for (auto& x : g_mods) {
+                    if (&x == pak) break;
+                    ++n;
+                }
+                return ui::ModCheck + n;
+            };
+            Apply(*pak, true);
+            Check(g_mounts.empty() && !pak->enabled, "nothing is mounted without permission");
+            net::Info with;
+            with.build = std::to_string(kGameBuild);
+            with.mods = {{"pak-mod", "Pak mod", "1", "", {}}};
+            {
+                const Plan q = Compare(with);
+                Check(q.enable.empty() && q.fetch.empty() && q.core.size() == 1 && q.core[0].bad && !q.missing.empty(),
+                      "a server can neither send it nor switch it on");
+            }
+            Click(spot());
+            Check(g_ui.s.dialogTitle == L"PAK MOD" && g_mounts.empty(), "the player is asked");
+            Click(ui::No);
+            Check(!pak->allowed && g_mounts.empty(), "no means no");
+            for (auto* f : {L"b_s1.ucas", L"b.ucas", L"a_P.pak"}) {
+                AllowNative(*pak);
+                Check(pak->allowed && Allowed(*pak), "allowed");
+                write(at / L"paks" / f, "changed it");
+                Check(!Allowed(*pak), "a change in any of its files asks again");
+                pak->allowed = false;
+            }
+            write(at / L"paks" / L"extra.utoc", "x");
+            Click(spot());
+            Click(ui::Yes);
+            Check(pak->enabled && pak->loaded && pak->mounted && g_mounts.size() == 2 &&
+                      g_mounts[0].first.ends_with(L"/paks/a_P.pak") && g_mounts[1].second > g_mounts[0].second &&
+                      g_mounts[0].first.find(L'\\') == std::wstring::npos,
+                  "yes mounts them in order");
+            Check(Compare(with).missing.empty(), "and servers with it are fine");
+            Click(spot());
+            Check(!pak->enabled && pak->mounted && g_ui.s.modStatus == L"Restart to apply", "off needs a restart");
+            with.mods.clear();
+            Check(!Compare(with).missing.empty(), "servers without it want that restart");
+            pak->side = Mod::Host;
+            Check(!Compare(with).missing.empty(), "even for one that only hosts use");
+            pak->side = Mod::Client;
+            with.open = true;
+            Check(Compare(with).missing.empty(), "unless they allow client mods");
+            Click(spot());
+            Check(pak->enabled && g_mounts.size() == 2, "back on without mounting twice");
+            {
+                const HANDLE held = CreateFileW((at / L"paks" / L"b.pak").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                                             OPEN_EXISTING, 0, nullptr);
+                id.clear();
+                Check(!addon::Install(g_root, dl / L"paks.zip", id).empty() && fs::exists(at / L"paks" / L"extra.utoc"),
+                      "no update while the game holds the files");
+                CloseHandle(held);
+                Check(addon::Install(g_root, dl / L"paks.zip", id).empty() && !fs::exists(at / L"paks" / L"extra.utoc"),
+                      "later it leaves no old paks behind");
+            }
+            SetEnabled(*pak, false);
+            g_mods.remove_if([](auto& x) { return x.id == L"pak-mod"; });
+            write(at / L"paks" / L"bad.pak", "x");
+            ReadMod(L"pak-mod");
+            pak = needs::Find(L"pak-mod");
+            AllowNative(*pak);
+            SetEnabled(*pak, true);
+            Check(!pak->loaded && pak->error == L"Broken pak", "one that does not load says so");
+            g_mods.remove_if([](auto& x) { return x.id == L"pak-mod"; });
+            fs::remove_all(at);
+            for (auto* s : {L"Mods", L"Native"}) WritePrivateProfileStringW(s, L"pak-mod", nullptr, MainIni().c_str());
         }
         {  // A core mod: the player installs it by hand and allows that exact file.
             const auto real = fs::path(g_root) / L"mods" / L"source-maps" / L"mod.dll";

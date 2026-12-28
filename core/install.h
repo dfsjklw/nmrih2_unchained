@@ -32,9 +32,18 @@ static std::wstring Hash(const fs::path& file) {
 }
 
 // A mod is scripts and assets that our own loaders read; a native one has a mod.dll next to its mod.ini. No other
-// programs, and no .pak either: those can carry the game's own kind of code.
+// programs. Paks go in paks\ and need the same permission, since they can carry the game's own kind of code.
 static bool IsDll(const std::string& name) {
     return name == "mod.dll" || (std::count(name.begin(), name.end(), '/') == 1 && name.ends_with("/mod.dll"));
+}
+
+static bool IsPak(std::string name) {
+    for (char& c : name) c = char(tolower(uint8_t(c)));
+    const size_t file = name.rfind('/');
+    if (file == name.npos || (name.substr(0, file) != "paks" && !name.substr(0, file).ends_with("/paks")) ||
+        std::count(name.begin(), name.end(), '/') > 2)
+        return false;
+    return name.ends_with(".pak") || name.ends_with(".utoc") || name.ends_with(".ucas");
 }
 
 // The kinds of files a download may have. This is a security rule, so it stays one fixed list that no mod can extend,
@@ -52,7 +61,7 @@ static bool Safe(const std::string& name) {
 }
 
 // Reads the zip's table of contents. Empty when it can be a mod, otherwise the reason it fails.
-static std::wstring Inspect(const fs::path& zip, bool* native = nullptr) {
+static std::wstring Inspect(const fs::path& zip, bool* native = nullptr, bool* pak = nullptr) {
     std::ifstream f(zip, std::ios::binary);
     f.seekg(0, std::ios::end);
     const int64_t size = f.tellg();
@@ -89,9 +98,10 @@ static std::wstring Inspect(const fs::path& zip, bool* native = nullptr) {
         if (name.empty() || name[0] == '/' || name.find(':') != std::string::npos ||
             ("/" + name + "/").find("/../") != std::string::npos)
             return L"Unsafe zip";
-        if (!Safe(name) && !IsDll(name))
+        if (!Safe(name) && !IsDll(name) && !IsPak(name))
             return L"Blocked file: " + share::FromUtf8(net::Clean(name.substr(name.rfind('/') + 1), 60)).wstring();
         if (native) *native |= IsDll(name);
+        if (pak) *pak |= IsPak(name);
         const size_t s = name.find('/');
         ini |= name == "mod.ini" || (s != std::string::npos && name.substr(s) == "/mod.ini");
     }
@@ -102,6 +112,12 @@ static bool Native(const fs::path& zip) {
     bool n = false;
     Inspect(zip, &n);
     return n;
+}
+
+static bool Paks(const fs::path& zip) {
+    bool n = false, p = false;
+    Inspect(zip, &n, &p);
+    return p;
 }
 
 static std::vector<fs::path> Find() {
@@ -159,6 +175,18 @@ static bool Tar(std::wstring cmd,
     return code == 0;
 }
 
+// the game won't let go of a pak, not even for a rename
+static bool InUse(const fs::path& dir) {
+    std::error_code e;
+    for (fs::directory_iterator i(dir, e), end; !e && i != end; i.increment(e)) {
+        const HANDLE h = CreateFileW(i->path().c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                     nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        if (h == INVALID_HANDLE_VALUE) return true;
+        CloseHandle(h);
+    }
+    return false;
+}
+
 // Windows refuses to overwrite a file in use but lets us rename it.
 static void Put(const fs::path& from, const fs::path& to) {
     fs::create_directories(to.parent_path());
@@ -196,7 +224,7 @@ static std::wstring Install(const std::wstring& root, const fs::path& zip, std::
                     why = L"Unsafe zip";
                 else if (std::error_code x; f.is_regular_file(x)) {  // the zip's list can leave something out
                     const std::string n = share::ToUtf8(f.path().lexically_relative(from));
-                    if (!Safe(n) && !IsDll(n)) why = L"Blocked file: " + f.path().filename().wstring();
+                    if (!Safe(n) && !IsDll(n) && (!IsPak(n) || std::count(n.begin(), n.end(), '/') > 1)) why = L"Blocked file: " + f.path().filename().wstring();
                 }
         if (why.empty()) {
             const std::wstring ini = (from / L"mod.ini").wstring(), name = Ini(ini, L"Mod", L"Id");
@@ -209,8 +237,12 @@ static std::wstring Install(const std::wstring& root, const fs::path& zip, std::
                 why = L"Invalid mod ID";
             else if (BuiltIn(name))
                 why = L"Built-in mod ID";
+            else if (InUse(fs::path(root) / L"mods" / name / L"paks"))
+                why = L"In use. Switch it off and restart";
             else {
                 const fs::path to = fs::path(root) / L"mods" / name;
+                std::error_code old;
+                fs::remove_all(to / L"paks", old);  // whatever we find in there gets mounted
                 for (auto& f : fs::recursive_directory_iterator(from))
                     if (f.is_regular_file()) {
                         const auto rel = fs::relative(f.path(), from);

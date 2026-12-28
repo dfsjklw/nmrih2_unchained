@@ -117,7 +117,9 @@ struct Mod {
 
     std::wstring id, name, version, dir, error, about, url, thumb, author;
     std::vector<Need> needs, conflicts;
-    bool native = false, allowed = false;  // a DLL, and whether the player let this very file run
+    std::vector<std::wstring> paks;
+    bool native = false, allowed = false;  // a DLL, and whether the player let these very files run
+    bool mounted = false;                  // there's no safe way to take a pak back out, so it stays till the game closes
     Side side = Client;
     bool removed = false, locked = false, hidden = false;  // locked: on somebody else's server, which decides
     int build = 0, place = 1 << 30;                        // place: in the order the player gave them
@@ -126,6 +128,8 @@ struct Mod {
     std::vector<Setting> settings;
     uint64_t stamp = 0;
     std::function<bool(int, intptr_t)> event;  // of native code; what scripts do goes through the script engine
+
+    bool Guarded() const { return native || !paks.empty(); }  // runs code we can't check: by hand only, never synced
 };
 
 static std::list<Mod> g_mods;  // list: native mods keep pointers to their entry
@@ -476,21 +480,72 @@ static void StartBase() {
 // file needs permission again.
 static std::wstring NativeFile(const Mod& m) { return m.dir + L"\\mod.dll"; }
 
+static std::wstring GuardHash(const Mod& m) {
+    if (m.paks.empty()) return addon::Hash(NativeFile(m));
+    struct Seen {
+        uint64_t size;
+        std::filesystem::file_time_type at;
+        std::string hash;
+    };
+    static std::map<std::wstring, Seen> seen;  // these get huge
+    std::string all = m.native ? Narrow(addon::Hash(NativeFile(m))) + "\n" : "";
+    if (m.native && all.size() < 64) return {};
+    std::vector<std::filesystem::path> files;  // all of them, big ones come in pieces
+    std::error_code e;
+    for (std::filesystem::directory_iterator i(m.dir + L"\\paks", e), end; !e && i != end; i.increment(e))
+        if (addon::IsPak("paks/" + share::ToUtf8(i->path().filename()))) files.push_back(i->path());
+    if (e) return {};
+    std::sort(files.begin(), files.end());
+    for (auto& f : files) {
+        const auto size = std::filesystem::file_size(f, e);
+        const auto at = e ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(f, e);
+        if (e) return {};
+        auto& s = seen[f.wstring()];
+        if (s.hash.empty() || s.size != size || s.at != at) s = {size, at, share::HashOf(f)};
+        if (s.hash.empty()) return {};
+        all += s.hash + " " + share::ToUtf8(f.filename()) + "\n";
+    }
+    return Wide(share::HashOf(all));
+}
+
 static bool Allowed(const Mod& m) {
-    const auto h = addon::Hash(NativeFile(m));
-    return !h.empty() && (addon::BuiltIn(m.id) || Ini(MainIni(), L"Native", m.id.c_str()) == h);
+    const auto said = Ini(MainIni(), L"Native", m.id.c_str());
+    if (said.empty() && !addon::BuiltIn(m.id)) return false;
+    const auto h = GuardHash(m);
+    return !h.empty() && (addon::BuiltIn(m.id) || said == h);
+}
+
+static bool Mount(Mod& m) {
+    if (m.mounted) return true;
+    void** const bound = At<void**>(Base(), off::MountPakDelegate);
+    if (!bound || bound[4] != Base() + off::MountPak) return false;
+    static int order = 1000;  // the game's own stop at 4. later mods win
+    for (auto& pak : m.paks) {
+        std::wstring path = pak;
+        std::replace(path.begin(), path.end(), L'\\', L'/');
+        struct {
+            const wchar_t* data;
+            int num, max;
+        } const s{path.c_str(), int(path.size()) + 1, int(path.size()) + 1};
+        if (!reinterpret_cast<void* (*)(void*, const void*, int)>(bound[4])(bound[3], &s, ++order)) return false;
+        m.mounted = true;
+        Log("%s: mounted %s", Narrow(m.name).c_str(), Narrow(std::filesystem::path(pak).filename().wstring()).c_str());
+    }
+    return true;
 }
 
 static void Apply(Mod& m, bool on) {
-    if (on && m.native && !m.loaded && m.error.empty() && !(m.allowed = Allowed(m))) {
+    if (on && m.Guarded() && !m.loaded && m.error.empty() && !(m.allowed = Allowed(m))) {
         m.enabled = false;
-        Log("%s: native, not allowed yet", Narrow(m.name).c_str());
+        Log("%s: not allowed yet", Narrow(m.name).c_str());
         return;
     }
     m.enabled = on;
     if (on && !m.loaded && m.error.empty()) {  // we never load the code of a disabled mod
         if (m.build && m.build != kGameBuild)
             m.error = L"made for another game version";
+        else if (!Mount(m))
+            m.error = L"Broken pak";
         else if (m.native) {
             const HMODULE h = LoadLibraryW(NativeFile(m).c_str());
             const auto load =
@@ -544,7 +599,7 @@ static void ApplyWanted() {
                 ok &= good;
             };
             must(wanted(x), L"without " + x->name);
-            must(!x->native || x->loaded || (x->allowed = Allowed(*x)), x->name + L" is not allowed yet");
+            must(!x->Guarded() || x->loaded || (x->allowed = Allowed(*x)), x->name + L" is not allowed yet");
             for (auto* y : on) must(!needs::Clash(*x, *y), L"beside " + y->name);
             for (auto& y : g_mods)  // the server's
                 must(m->locked || !y.locked || !y.enabled || !needs::Clash(*x, y), L"beside " + y.name);
@@ -581,8 +636,11 @@ static void ReadMod(const std::wstring& id, const std::wstring& dir = {}) {
     m.native = !native.empty();
     if (!Ini(ini, L"Mod", L"Dll").empty() || (m.native && native != L"mod.dll"))
         m.error = L"Made for another Unchained";
-    else if (m.native)
-        m.allowed = Allowed(m);
+    std::error_code e;
+    for (std::filesystem::directory_iterator i(m.dir + L"\\paks", e), end; !e && i != end; i.increment(e))
+        if (!_wcsicmp(i->path().extension().c_str(), L".pak")) m.paks.push_back(i->path().wstring());
+    std::sort(m.paks.begin(), m.paks.end());
+    if (m.Guarded() && m.error.empty()) m.allowed = Allowed(m);
     if (!needs::Read(Ini(ini, L"Mod", L"Requires"), m.needs, true)) m.error = L"Invalid Requires";
     if (!needs::Read(Ini(ini, L"Mod", L"Conflicts"), m.conflicts, false)) m.error = L"Invalid Conflicts";
     m.error = Newer(ini, m.error);
