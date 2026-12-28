@@ -816,6 +816,14 @@ static bool Build(void* (*servers)()) {
         Ask(o, "SetRenderScale", 4.0 / 3, 1.0);
         return true;
     });
+    native::Each([&](void* o, char*) {
+        if (native::NameOf(o) != N("TXT_Version") || !native::Inside(o, g.home)) return false;
+        const auto shown = Ask(o, "GetText");
+        const std::wstring now = FromF(Game<const FString* (*)(const void*)>(off::TextToString)(shown.b));
+        if (now.find(L"Unchained") == std::wstring::npos)
+            Say(o, "SetText", now + L" - Unchained " + needs::kUnchained);
+        return true;
+    });
     Log("server and mods tabs ready");
     return true;
 }
