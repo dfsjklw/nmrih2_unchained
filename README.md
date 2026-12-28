@@ -1,5 +1,7 @@
 # NMRiH2: Unchained
 
+**[Join the Discord](https://discord.gg/ETYcyYVEDD)**
+
 An unofficial launcher for No More Room in Hell 2 that:
 
 - Removes all live service progression (no XP, no levels, no unlocks)
