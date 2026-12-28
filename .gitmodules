@@ -22,3 +22,6 @@
 [submodule "plugins/source-movement"]
 	path = plugins/source-movement
 	url = ../nmr2u_source-movement.git
+[submodule "plugins/photo-mode"]
+	path = plugins/photo-mode
+	url = ../nmr2u_photo-mode.git
