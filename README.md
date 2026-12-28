@@ -24,6 +24,14 @@ You need the game on Steam, Steam running, and the [.NET 10 Desktop Runtime](htt
 
 The key left of 1 opens the console.
 
+## Updating
+
+1. Close the game and the launcher
+2. Unpack the new zip into your Unchained folder and replace everything it asks about
+3. Run `NMRiH2 Unchained.exe`
+
+Your mods, settings and progress are in the `game` folder, which the zip doesn't touch.
+
 ## Account progression
 
 ![Character screen](docs/images/character.jpg)
