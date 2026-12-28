@@ -218,7 +218,181 @@ static void Play(const Files& fs, const Scene& S, const std::filesystem::path& b
     }
 }
 
+// ---- entities, on maps made here
+struct Toy {
+    Scene s;
+    std::optional<Game> g;
+    std::vector<Act> acts;
+    Player p;
+
+    // a box of this half size, or none
+    int Add(std::initializer_list<std::pair<std::string, std::string>> keys, F3 at = {}, F3 half = {}) {
+        Entity e;
+        for (auto& k : keys) {
+            if (k.first == "classname") e.cls = k.second;
+            if (k.first == "targetname") e.name = k.second;
+            e.keys.push_back(k);
+        }
+        e.origin = at;
+        e.health = e.Num("health");
+        if (half.x) {
+            Part q;
+            q.entity = int(s.entities.size());
+            q.lo = half * -1;
+            q.hi = half;
+            q.hulls = {{{{1, 0, 0}, half.x},
+                        {{-1, 0, 0}, half.x},
+                        {{0, 1, 0}, half.y},
+                        {{0, -1, 0}, half.y},
+                        {{0, 0, 1}, half.z},
+                        {{0, 0, -1}, half.z}}};
+            e.brush = true;
+            e.part = int(s.parts.size());
+            s.parts.push_back(q);
+        }
+        s.entities.push_back(e);
+        return int(s.entities.size()) - 1;
+    }
+
+    void Go(double t) {
+        p.eye = p.feet + F3{0, 0, 64};
+        if (!g) {
+            g.emplace(s, std::nullopt, 7);
+            g->npcs = g->items = true;
+            g->act = [this](const Act& a) { acts.push_back(a); };
+            g->Start();
+        }
+        for (; t > 1e-6; t -= 0.05) g->Tick(0.05, p);
+    }
+
+    int Count(Act::What w) const {
+        return int(std::count_if(acts.begin(), acts.end(), [&](auto& a) { return a.what == w; }));
+    }
+};
+
+static void Entities() {
+    const F3 box{32, 32, 32}, far1{5000, 0, 0};
+    {
+        Toy t;
+        t.p.feet = far1;
+        t.Add({{"classname", "trigger_once"}, {"spawnflags", "1"}, {"OnStartTouch", "rel,Trigger,,0.5,-1"}}, {}, box);
+        t.Add({{"classname", "logic_relay"}, {"targetname", "rel"}, {"OnTrigger", "door,Open,,0,-1"}});
+        const int d = t.Add({{"classname", "func_door"},
+                             {"targetname", "door"},
+                             {"movedir", "-90 0 0"},
+                             {"speed", "100"},
+                             {"wait", "-1"},
+                             {"lip", "0"}},
+                            {300, 0, 0}, box);
+        for (auto& e : t.s.entities)
+            for (auto& [k, v] : e.keys) k = Low(k);
+        t.Go(1);
+        Check(t.g->Where(d).t.z == 0, "a door stays shut until it is told to open");
+        t.p.feet = {0, 0, -20};
+        t.Go(0.4);
+        Check(t.g->Where(d).t.z == 0, "an output waits for its delay");
+        t.Go(2);
+        Check(t.g->Where(d).t.z > 55, "trigger, relay and door work together");
+    }
+    {
+        Toy t;
+        t.p.feet = {0, 0, -20};
+        t.Add({{"classname", "trigger_hurt"}, {"spawnflags", "1"}, {"damage", "10"}}, {}, box);
+        t.Add({{"classname", "trigger_push"}, {"spawnflags", "1"}, {"pushdir", "0 90 0"}, {"speed", "200"}}, {}, box);
+        t.Go(1.2);
+        Check(t.Count(Act::Hurt) >= 2 && t.Count(Act::Hurt) <= 4, "trigger_hurt hurts twice a second");
+        Check(std::abs(t.g->bodies[0].push.y - 200) < 1 && std::abs(t.g->bodies[0].push.x) < 1, "trigger_push pushes");
+        t.p.feet = far1;
+        t.Go(0.1);
+        Check(Len(t.g->bodies[0].push) == 0, "and stops when they leave");
+    }
+    {
+        Toy t;
+        t.p.feet = far1;
+        t.Add({{"classname", "trigger_teleport"}, {"spawnflags", "1"}, {"target", "there"}}, {}, box);
+        t.Add({{"classname", "info_teleport_destination"}, {"targetname", "there"}}, {900, 0, 0});
+        t.Go(0.1);
+        t.p.feet = {0, 0, -20};
+        t.Go(0.1);
+        const bool one = t.Count(Act::Teleport) >= 1;
+        Check(one && t.acts.back().at.x == 900, "trigger_teleport knows where to");
+    }
+    {
+        Toy t;
+        t.p.feet = far1;
+        const int train = t.Add({{"classname", "func_tracktrain"},
+                                 {"targetname", "tr"},
+                                 {"target", "p1"},
+                                 {"startspeed", "100"},
+                                 {"speed", "100"},
+                                 {"wheels", "50"},
+                                 {"height", "0"}},
+                                {}, box);
+        const int rider = t.Add({{"classname", "func_brush"}, {"parentname", "tr"}}, {0, 0, 40}, {8, 8, 8});
+        t.Add({{"classname", "path_track"}, {"targetname", "p1"}, {"target", "p2"}});
+        t.Add({{"classname", "path_track"}, {"targetname", "p2"}, {"onpass", "r,Trigger,,0,-1"}}, {200, 0, 0});
+        t.Add({{"classname", "logic_relay"}, {"targetname", "r"}, {"ontrigger", "x,ForceSpawn,,0,-1"}});
+        t.Add({{"classname", "point_template"}, {"targetname", "x"}, {"template01", "crate"}});
+        t.Add({{"classname", "func_brush"}, {"targetname", "crate"}}, {0, 400, 0}, box);
+        t.Add({{"classname", "logic_auto"}, {"onmapspawn", "tr,StartForward,,0,-1"}});
+        t.Go(1);
+        const float x = t.g->Where(train).t.x;
+        Check(x > 60 && x < 130, "a train runs at its speed");
+        Check(std::abs(t.g->Where(rider).t.x - x) < 1 && std::abs(t.g->Where(rider).t.z - 40) < 1,
+              "what is parented to it comes along");
+        int seen = 0;
+        const auto crates = [&] {
+            seen = 0;
+            for (size_t i = 0; i < t.g->ents.size(); ++i)
+                seen += t.g->ents[i].name.starts_with("crate") && t.g->Visible(int(i));
+        };
+        crates();
+        Check(!seen, "a template's things are not there at first");
+        t.Go(3);
+        crates();
+        Check(seen == 1, "passing a track makes them");
+    }
+    {
+        Toy t;
+        t.p.feet = far1;
+        for (int k = 0; k < 40; ++k)
+            t.Add({{"classname", "random_spawner"},
+                   {"fa_870", "50"},
+                   {"ammobox_9mm", "50"},
+                   {"ammo_fill_pct_min", "50"},
+                   {"ammo_fill_pct_max", "50"}});
+        t.Add({{"classname", "npc_nmrih_shamblerzombie"}}, {50, 0, 0});
+        t.Go(0.2);
+        int guns = 0, right = 0;
+        for (auto& a : t.acts)
+            if (a.what == Act::Loot) {
+                guns += a.text == "fa_870";
+                right += (a.text == "fa_870" || a.text == "ammobox_9mm") && a.b == 0.5f;
+            }
+        Check(right == 40 && guns > 8 && guns < 32, "random spawners lay out items by their chances");
+        Check(t.Count(Act::Npc) == 1, "zombies ask for a body");
+    }
+    {
+        Toy t;
+        t.p.feet = {-80, 0, -64};
+        t.p.look = {1, 0, 0};
+        const int b = t.Add({{"classname", "func_breakable"}, {"health", "50"}, {"onbreak", "c,Add,1,0,-1"}}, {}, box);
+        t.Add({{"classname", "math_counter"}, {"targetname", "c"}, {"max", "1"}, {"onhitmax", "z,Kill,,0,-1"}});
+        const int z = t.Add({{"classname", "func_brush"}, {"targetname", "z"}}, {0, 500, 0}, box);
+        t.Go(0.1);
+        t.p.attack = true;
+        t.p.damage = 30;
+        t.Go(0.05);
+        const bool still = t.g->Visible(b);
+        t.Go(0.05);
+        t.p.attack = false;
+        t.Go(0.1);
+        Check(still && !t.g->Visible(b) && !t.g->Visible(z), "a breakable breaks after its health and says so");
+    }
+}
+
 int wmain(int argc, wchar_t** argv) {
+    Entities();
     {
         namespace fs = std::filesystem;
         const fs::path t = fs::temp_directory_path() / "unchained_folders", own = t / "own" / "maps",

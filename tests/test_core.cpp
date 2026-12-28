@@ -1070,6 +1070,7 @@ int wmain(int argc, wchar_t** argv) {
             Stub(off::SetMidScalar, (void*)Nop);
             Stub(off::SetVisibility, (void*)Visible);
             Stub(off::SetWorldPose, (void*)Move);
+            Stub(off::ItemTypes, (void*)+[]() -> void* { return nullptr; });
             At<void*>(cls, 0) = vt;
             static void* before[0x1000 / 8];
             memcpy(before, vt, sizeof vt);
@@ -2341,8 +2342,8 @@ int wmain(int argc, wchar_t** argv) {
             Click(spot());
             Check(pak->enabled && g_mounts.size() == 2, "back on without mounting twice");
             {
-                const HANDLE held = CreateFileW((at / L"paks" / L"b.pak").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
-                                             OPEN_EXISTING, 0, nullptr);
+                const HANDLE held = CreateFileW((at / L"paks" / L"b.pak").c_str(), GENERIC_READ, FILE_SHARE_READ,
+                                                nullptr, OPEN_EXISTING, 0, nullptr);
                 id.clear();
                 Check(!addon::Install(g_root, dl / L"paks.zip", id).empty() && fs::exists(at / L"paks" / L"extra.utoc"),
                       "no update while the game holds the files");
