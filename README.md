@@ -83,7 +83,7 @@ Each of these has its own page with a download and instructions. They also work 
     <td width="50%"><img src="docs/images/vote.jpg" alt="Map Vote"><br>Map Vote</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/kz.jpg" alt="KZ on a Source map"><br>KZ on a Source map</td>
+    <td width="50%"><a href="https://youtu.be/jyYJuYgBSqg"><img src="docs/images/kz.jpg" alt="KZ run with Source movement"></a><br><a href="https://youtu.be/jyYJuYgBSqg">KZ run with Source movement (video)</a></td>
     <td width="50%"><img src="docs/images/miku.jpg" alt="Hatsune Miku Responder"><br>Hatsune Miku Responder</td>
   </tr>
 </table>
