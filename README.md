@@ -106,7 +106,7 @@ Each of these has its own page with a download and instructions. They also work 
 ### Making your own
 
 - Open `docs\scripting.html` for the full list of functions and a sample `mod.ini`
-- There are working mods in `examples`, copy whatever you need
+- There are working mods in `examples`, copy whatever you need. `replace-model` shows how to swap one of the game's models
 - Type `!reload` in chat to reload your scripts without restarting the game
 - For C++, see `sdk\unchained.h` in the [repository](https://github.com/dysphie/nmrih2_unchained) and [All Runners](https://github.com/dysphie/nmr2u_all-runners)
 - How it all works is in [docs\how-it-works.md](docs/how-it-works.md)
