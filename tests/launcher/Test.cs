@@ -97,6 +97,7 @@ Check(!File.Exists(ourExe) && !Game.Supported(), "a first setup does not copy an
 File.WriteAllBytes(theirExe, known[..0x40]);
 Check(!Game.Supported(stock), "half an exe is not supported");
 File.WriteAllBytes(ourExe, newer);
+File.SetLastWriteTimeUtc(ourExe, DateTime.UtcNow.AddDays(-1));  // or both land on the same tick and nothing gets copied
 Check(!Game.Supported(), "an unknown copy is not supported");
 File.WriteAllBytes(theirExe, known);
 Game.Setup(stock);
