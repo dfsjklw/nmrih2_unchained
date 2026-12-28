@@ -1,0 +1,700 @@
+// The SERVERS tab of the home screen: a sortable table of servers, with the chosen one on the right. HOST turns the
+// same page into maps and server options. Questions about joining open a window like the game's own. Game thread only.
+#pragma once
+
+namespace page::servers {
+enum { ByName = -10, ByAddress, ByMap, ByPlayers, ByPing };
+
+struct Late {
+    void* w;
+    const char* set;
+    std::wstring text;
+};  // the game resets these when they first appear
+
+struct Field {
+    void* w = nullptr;
+    int id = 0;
+    std::wstring shown;
+};
+
+struct Tile {
+    bool on = false, over = false;
+    void* slot = nullptr;
+};
+
+static struct {
+    void *root = nullptr, *head = nullptr, *list = nullptr, *title = nullptr, *side = nullptr, *address = nullptr,
+         *add = nullptr, *refresh = nullptr, *host = nullptr, *back = nullptr, *status = nullptr, *isPublic = nullptr,
+         *viaSteam = nullptr, *open = nullptr, *most = nullptr, *veil = nullptr, *window = nullptr, *bar = nullptr,
+         *progress = nullptr, *over = nullptr, *views = nullptr;
+    bool fresh = false, active = false, mods = false, asked = false;
+    double shown = 0;
+    std::vector<Field> fixed, fields;
+    std::map<void*, int> buttons;
+    std::map<void*, Tile> cards;  // the maps as pictures, and which one is chosen
+    std::wstring listKey, sideKey, statusText, askKey, progressText;
+    std::vector<Late> late;
+} p;
+
+static int g_sort = ByPing;
+static bool g_down;
+
+static bool Hosting() { return g_ui.s.tab == ui::TabHost; }
+
+static std::wstring Read(void* text) {
+    const FString* s = Game<const FString* (*)(const void*)>(off::TextToString)(text);
+    return s && s->data && s->num > 1 ? std::wstring(s->data, size_t(s->num - 1)) : L"";
+}
+
+static void Sync(Field& f) {
+    std::wstring &mine = *ui::Text(g_ui.s, f.id), t = Read(static_cast<char*>(f.w) + off::EditText);
+    if (t.size() > 100) t.resize(100);
+    if (t != f.shown)
+        mine = f.shown = t;
+    else if (mine != f.shown) {
+        f.shown = mine;
+        Say(f.w, "SetText", mine);
+    }
+}
+
+static void* Input(int id, const wchar_t* hint, std::vector<Field>& to) {
+    void *all = New("Overlay"), *back = New("Image"), *edit = New("EditableText");
+
+    struct {
+        float c[4];
+    } tint{{1, 1, 1, 0.07f}};
+
+    Ask(back, "SetColorAndOpacity", tint);
+    Put(all, back);
+    {
+        void* like = Words(L"", "CSS_BodyText_C");
+        Block k;
+        memcpy(k.b, static_cast<char*>(like) + off::TextFont, 0x60);
+        Do(edit, "SetFont", k.b);
+    }
+    Say(edit, "SetHintText", hint);
+    if (id == ui::FieldPassword) Ask(edit, "SetIsPassword", true);
+    const std::wstring& t = *ui::Text(g_ui.s, id);
+    Say(edit, "SetText", t);
+    Put(all, edit, {14, 0, 14, 0}, Fill, Middle);
+    to.push_back({edit, id, t});
+    return Sized(all, 0, 48);
+}
+
+static void* Button(const std::wstring& t, int id) {
+    void* w = Make("W_Button_Primary_C");
+    Say(w, "SetButtonText", t);
+    p.buttons[w] = id;
+    return w;
+}
+
+static void* Plate(void* over, int id, bool chosen, float height) {
+    void *all = New("Overlay"), *plate = Make("W_ButtonBase_C");
+    Say(plate, "SetButtonText", L" ");
+    Ask(plate, "SetIsSelectable", true);
+    Ask(plate, "SetIsInteractableWhenSelected", true);
+    Mark(plate, chosen);
+    p.buttons[plate] = id;
+    Show(over, true, NoHit);
+    Put(all, plate);
+    Put(all, over, {12, 0, 12, 0}, Fill, Middle);
+    return Sized(all, 0, height);
+}
+
+// budget icons: 2 columns is a grid, 1 is a list
+static void* Blocks(int columns) {
+    void* all = New("VerticalBox");
+    const int rows = columns == 2 ? 2 : 3;
+    for (int y = 0; y < rows; ++y) {
+        void* row = New("HorizontalBox");
+        for (int x = 0; x < columns; ++x)
+            Put(row, Sized(Tint(1, 1, 1, 0.9f), columns == 2 ? 8.f : 20.f, columns == 2 ? 8.f : 3.f),
+                {x ? 4.f : 0.f, 0, 0, 0});
+        Put(all, row, {0, y ? (columns == 2 ? 4.f : 5.f) : 0.f, 0, 0}, Center);
+    }
+    return all;
+}
+
+static void* Cell(void* w, float width) {
+    void* s = Sized(w, width, 0, Fill, Middle);
+    Ask(s, "SetClipping", uint8_t(1));
+    return s;
+}
+
+constexpr float kAddress = 230, kMap = 260, kPlayers = 130, kPing = 100;
+
+static void* Table(void* name, void* address, void* map, void* players, void* ping) {
+    void* b = New("HorizontalBox");
+    Put(b, Cell(name, 0), {0, 0, 4, 0}, Fill, VFill, 1);
+    Put(b, Cell(address, kAddress), {0, 0, 4, 0});
+    Put(b, Cell(map, kMap), {0, 0, 4, 0});
+    Put(b, Cell(players, kPlayers), {0, 0, 4, 0});
+    Put(b, Cell(ping, kPing));
+    return b;
+}
+
+static std::vector<int> Order() {
+    std::vector<int> v;
+    for (size_t i = 0; i < g_ui.known.size(); ++i) v.push_back(int(i));
+    std::stable_sort(v.begin(), v.end(), [](int a, int b) {
+        const auto &x = g_ui.known[size_t(a)], &y = g_ui.known[size_t(b)];
+        if (x.ok != y.ok) return x.ok;
+        if (!x.ok) return false;
+        const auto &i = x.info, &j = y.info;
+        const int c = g_sort == ByAddress
+                          ? x.a.host != y.a.host ? _stricmp(x.a.host.c_str(), y.a.host.c_str()) : x.a.port - y.a.port
+                      : g_sort == ByName ? _stricmp(i.name.c_str(), j.name.c_str())
+                      : g_sort == ByMap  ? _stricmp(i.map.c_str(), j.map.c_str())
+                      : g_sort == ByPlayers
+                          ? i.players - j.players
+                          : int(std::min(unsigned(i.ping), 99999u)) - int(std::min(unsigned(j.ping), 99999u));
+        return g_down ? c > 0 : c < 0;
+    });
+    return v;
+}
+
+static bool Cards() { return Part("W_Button_MapSelection_C"); }
+
+constexpr float kEdge = 10;  // so fat cards dont get their heads cut off
+static int Columns() { return std::max(1, int((Room() + kFrom + kRight - 80 - 680 - 12 - kEdge * 2) / 278)); }
+
+static void Choose(void* w, bool on) {
+    const auto i = p.cards.find(w);
+    if (i == p.cards.end()) return Mark(w, on);
+    if (std::exchange(i->second.on, on) != on) Ask(w, "SetSelected", on);
+}
+
+// A map as the game shows it when you choose one on HOME: the same button, filled from the same description.
+static void Card(void* to, const std::wstring& name, const std::wstring& path, int n) {
+    void* w = Make("W_Button_MapSelection_C");
+    void* about = nullptr;
+    const auto* maps = native::g_menu.options ? &At<void*>(native::g_menu.options, off::LobbyMaps) : nullptr;
+    const int count = maps && maps[0] ? At<int>(native::g_menu.options, off::LobbyMaps + 8) : 0;
+    for (int i = 0; i < count && count < 200 && !about; ++i)
+        if (void* m = static_cast<void* const*>(maps[0])[i]; native::PathOf(m) == path) about = m;
+    if (about) {
+        Ask(w, "SetFromMapDescriptor", about);  // all but the name
+        Block title;
+        memcpy(title.b, static_cast<char*>(about) + off::MapTitle, 16);
+        Do(w, "SetButtonText", title.b);
+    } else {
+        Say(w, "SetButtonText", name);
+        if (const int at = page::Field(w, "Text_GameMode")) Say(At<void*>(w, at), "SetText", L" ");
+        const std::wstring file = g_root + L"\\cache\\map.png";
+        static const bool drawn = CreateDirectoryW((g_root + L"\\cache").c_str(), nullptr),
+                          ok = picture::Thumbnail(L"?", L"", file, 512);
+        (void)drawn;
+        if (void* picture = ok ? Import(file) : nullptr) Ask(w, "SetMapImage", picture);
+    }
+    p.buttons[w] = ui::Map + n;
+    void* fit = New("ScaleBox");
+    Put(fit, w, {}, Center, Middle);
+    const int c = Columns();
+    p.cards[w].slot = Place(to, fit, kEdge + float(n % c) * 278, kEdge + float(n / c) * 324, 272, 318, 0, 0, 0, 0);
+}
+
+// cards get fat when hovered. last one touched wins
+static void Lift() {
+    static int top;
+    for (auto& [w, t] : p.cards)
+        if (const bool over = Ask(w, "IsHovered").get<bool>(0); std::exchange(t.over, over) != over && over)
+            Ask(t.slot, "SetZOrder", ++top);
+}
+
+static void FillList() {
+    Ask(p.list, "ClearChildren");
+    p.cards.clear();
+    std::erase_if(p.buttons, [](auto& b) { return b.second >= ui::Server; });
+    const auto& s = g_ui.s;
+    if (Hosting() && !s.asList && Cards()) {
+        void* all = New("CanvasPanel");
+        const int n = int(g_ui.maps.size()), c = Columns();
+        for (int i = 0; i < n; ++i) Card(all, g_ui.maps[size_t(i)].first, g_ui.maps[size_t(i)].second, i);
+        Put(p.list, Sized(all, 0, float((n + c - 1) / c) * 324 + kEdge * 2));
+        for (auto& [w, id] : p.buttons)
+            if (id >= ui::Server) Choose(w, id == ui::Map + s.map);
+        return;
+    }
+    if (Hosting()) {
+        for (size_t i = 0; i < g_ui.maps.size(); ++i)
+            Put(p.list,
+                Plate(Words(g_ui.maps[i].first, "CSS_Inventory_Title_C"), ui::Map + int(i), s.map == int(i), 44),
+                {0, 0, 12, 4});
+        return;
+    }
+    for (int i : Order()) {
+        const auto& k = g_ui.known[size_t(i)];
+        void* name = New("HorizontalBox");
+        if (k.ok && k.info.password) {
+            void* lock = New("Image");
+            if (void* t = Part("T_UI_Lock_Icon")) Ask(lock, "SetBrushFromTexture", t, false);
+            Put(name, Sized(lock, 22, 22), {0, 0, 10, 0}, Left, Middle);
+        }
+        Put(name, Words(k.ok ? Wide(k.info.name) : ShowAddress(k.a), "CSS_Inventory_Title_C"), {}, Left, Middle, 1);
+        auto plain = [](const std::wstring& t) { return Words(t, "CSS_BodyText_C"); };
+        const int ms = k.info.ping;
+        const bool full = k.ok && k.info.max > 0 && k.info.players >= k.info.max;
+        void* players = plain(k.ok ? std::to_wstring(k.info.players) + L"/" + std::to_wstring(k.info.max) : L"");
+        void* ping = plain(k.ok ? ms < 0 ? L"-" : std::to_wstring(ms) : k.busy ? L"..." : L"-");
+        if (full) g.tints.push_back({players, kAlarm});
+        if (k.ok && ms >= 0) g.tints.push_back({ping, ms < 80 ? kScript : ms < 160 ? kCore : kAlarm});
+        void* row = Plate(Table(name, plain(k.ok ? ShowAddress(k.a) : L""), plain(k.ok ? Wide(k.info.map) : L""),
+                                players, ping),
+                          ui::Server + i, s.server == i, 44);
+        if (!k.ok || full) Ask(row, "SetRenderOpacity", 0.5f);
+        Put(p.list, row, {0, 0, 12, 4});
+    }
+    if (g_ui.known.empty()) Put(p.list, Words(L"No servers", "CSS_BodyText_C"), {12, 12, 0, 0});
+}
+
+static bool Asking() { return !g_ui.s.dialogTitle.empty(); }
+
+static void* Option(const wchar_t* name, void* w) {
+    void* line = New("HorizontalBox");
+    Put(line, Words(name, "CSS_BodyText_C"), {8, 0, 8, 0}, Fill, Middle, 1);
+    Put(line, w, {0, 0, 8, 0}, Right, Middle);
+    return Sized(line, 0, 48);
+}
+
+static void FillSide() {
+    const auto& s = g_ui.s;
+    Ask(p.side, "ClearChildren");
+    p.fields.clear();
+    p.isPublic = p.viaSteam = p.open = p.most = nullptr;
+    std::erase_if(p.buttons, [](auto& b) {
+        const int i = b.second;
+        return i == ui::JoinIt || i == ui::Forget || i == ui::Leave || i == ui::HostStart || i == ui::HostDifficulty;
+    });
+    void* row = New("HorizontalBox");
+    auto text = [&](const std::wstring& t) { Put(p.side, Words(t, "CSS_BodyText_C", true), {8, 0, 8, 8}); };
+    auto push = [&](const wchar_t* t, int id) {
+        void* b = Button(t, id);
+        Put(row, b, {8, 8, 8, 8});
+        return b;
+    };
+    if (Hosting()) {
+        Say(p.title, "SetDividerText", L"HOST");
+        Put(p.side, Option(L"Public", Checkbox(s.isPublic, !s.hosting, &p.isPublic)));
+        Put(p.side, Option(L"Difficulty", Button(ui::kDifficulties[s.difficulty], ui::HostDifficulty)));
+        if (s.isPublic) {
+            Put(p.side, Option(L"Use Steam networking", Checkbox(s.viaSteam, !s.hosting, &p.viaSteam)));
+            Put(p.side, Option(L"Allow client mods", Checkbox(s.open, !s.hosting, &p.open)));
+        }
+        if (s.isPublic && !s.hosting) {
+            p.most = Make("W_Option_Slider_C");
+            p.fresh = true;
+            Put(p.side, Option(L"Max players", Sized(p.most, 280, 0)));
+            Put(p.side, Input(ui::FieldHostName, L"Server name", p.fields), {8, 12, 8, 12});
+            Put(p.side, Input(ui::FieldHostPassword, L"Password", p.fields), {8, 0, 8, 12});
+        }
+        Put(p.side, New("SizeBox"), {}, Fill, VFill, 1);
+        Put(p.side, Sized(Button(s.isPublic ? L"START SERVER" : L"PLAY", ui::HostStart), 0, 72), {8, 8, 8, 8});
+    } else if (s.server >= 0 && s.server < int(g_ui.known.size())) {
+        Say(p.title, "SetDividerText", s.serverTitle);
+        if (!s.serverAbout.empty()) text(s.serverAbout);
+        void* mods = New("ScrollBox");
+        for (auto& m : g_ui.known[size_t(s.server)].info.mods) {
+            const Mod* x = needs::Find(Wide(m.id));
+            const bool have = (x && Utf8(x->version) == m.version) || share::Have(g_root, m.id, m.hash);
+            void *all = New("Overlay"), *line = New("HorizontalBox"), *about = New("VerticalBox");
+            Put(line, Sized(Shot(Texture(x ? x->id : L"unknown", x ? x->name : L"?", x ? x->thumb : L"")), 44, 44),
+                {6, 0, 0, 0}, Left, Middle);
+            Put(about, Words(Wide(m.name), "CSS_Inventory_Title_C"));
+            Put(about, Words(Wide(m.version), "CSS_BodyText_14_C"));
+            Put(line, about, {14, 0, 8, 0}, Fill, Middle, 1);
+            if (!have) {
+                void* t = Words(m.hash.empty() ? L"BY HAND" : x ? L"UPDATE" : L"DOWNLOAD", "CSS_BodyText_14_C");
+                g.tints.push_back({t, m.hash.empty() ? kAlarm : kScript});
+                Put(line, t, {0, 0, 14, 0}, Right, Middle);
+            }
+            Put(all, Tint(1, 1, 1, 0.05f));
+            Put(all, line);
+            Put(mods, Sized(all, 0, 56), {0, 0, 12, 4});
+        }
+        Put(p.side, mods, {}, Fill, VFill, 1);
+        if (s.needsPassword && !s.inSession) Put(p.side, Input(ui::FieldPassword, L"Password", p.fields), {8, 8, 8, 8});
+        if (s.inSession)
+            push(L"LEAVE", ui::Leave);
+        else
+            Enable(push(L"JOIN", ui::JoinIt), s.canJoin);
+        if (s.canForget) push(L"FORGET", ui::Forget);
+    } else {
+        Say(p.title, "SetDividerText", L" ");
+        if (s.inSession) push(L"LEAVE", ui::Leave);
+    }
+    Put(p.side, row, {}, Center);
+}
+
+// ---- questions, in a window like the game's own ----
+static void Titled(void* w, const char* set, const std::wstring& t) {
+    Say(w, set, t);
+    p.late.push_back({w, set, t});
+}
+
+static void Section(void* to, const wchar_t* title, const std::vector<SyncRow>& rows, bool pictures) {
+    if (rows.empty()) return;
+    void* h = Make("WBP_Inventory_Divider_C");
+    Titled(h, "SetDividerText", std::wstring(title) + L"  " + std::to_wstring(rows.size()));
+    Put(to, h, {0, 4, 12, 8});
+    void* unknown = nullptr;
+    for (auto& r : rows) {
+        void *all = New("Overlay"), *line = New("HorizontalBox"), *text = New("VerticalBox");
+        if (pictures) {
+            void* shot = r.id.empty() ? Shot(unknown ? unknown : unknown = Texture(L"unknown", L"?", L""))
+                                      : Shot(Texture(r.id, r.name, r.thumb));
+            if (shot) Put(line, Sized(shot, 44, 44), {6, 0, 0, 0}, Left, Middle);
+        }
+        Put(text, Words(r.name, "CSS_Inventory_Title_C"));
+        if (!r.detail.empty()) Put(text, Words(r.detail, "CSS_BodyText_14_C"));
+        Put(line, Cell(text, 0), {14, 0, 8, 0}, Fill, Middle, 1);
+        if (!r.right.empty()) {
+            void* right = Words(r.right, "CSS_BodyText_14_C");
+            if (r.bad) g.tints.push_back({right, kBad});
+            Put(line, right, {0, 0, 14, 0}, Right, Middle);
+        }
+        Put(all, Tint(1, 1, 1, 0.05f));
+        Put(all, line);
+        Put(to, Sized(all, 0, 56), {0, 0, 12, 4});
+    }
+}
+
+constexpr float kBar = 640;
+
+static void Question() {
+    const auto& s = g_ui.s;
+    p.bar = p.progress = nullptr;
+    Ask(p.window, "ClearChildren");
+    p.late.clear();
+    std::erase_if(p.buttons, [](auto& b) { return b.second == ui::Yes || b.second == ui::No; });
+    Show(p.veil, Asking());
+    if (!Asking()) return;
+    void *box = New("VerticalBox"), *head = Make("W_Header_Popup_C"), *row = New("HorizontalBox"), *body;
+    Titled(head, "SetText", g_ui.syncing ? L"SYNC MODS" : s.dialogTitle);
+    Put(box, head);
+    float width = 760, height = 0;
+    const bool ready = !s.dialogYes.empty();
+    if (g_ui.syncing) {
+        const Plan& q = g_ui.plan;
+        body = New("HorizontalBox");
+        const bool l = !q.get.empty() || !q.enable.empty() || !q.core.empty(),
+                   r = !q.disable.empty() || !q.change.empty();
+        width = l && r ? 1160.f : 700.f;
+        height = 680;
+        if (l) {
+            void* c = New("ScrollBox");
+            Section(c, L"C++ MODS", q.core, true);
+            Section(c, L"DOWNLOAD", q.get, true);
+            Section(c, L"ENABLE", q.enable, true);
+            Put(body, c, {0, 0, r ? 16.f : 0.f, 0}, Fill, VFill, 1);
+        }
+        if (r) {
+            void* c = New("ScrollBox");
+            Section(c, L"DISABLE", q.disable, true);
+            Section(c, L"SETTINGS", q.change, false);
+            Put(body, c, {l ? 16.f : 0.f, 0, 0, 0}, Fill, VFill, 1);
+        }
+    } else if (g_ui.down) {
+        body = New("VerticalBox");
+        void* bar = New("Overlay");
+        Put(bar, Tint(1, 1, 1, 0.1f));
+        Put(bar, p.bar = Sized(Tint(0.45f, 0.02f, 0.01f, 1), 1, 0), {}, Left);
+        Put(body, Sized(bar, kBar, 14), {0, 12, 0, 12}, Center);
+        Put(body, p.progress = Words(L" ", "CSS_BodyText_C"), {0, 4, 0, 4}, Center);
+        p.progressText.clear();
+    } else {
+        body = New("VerticalBox");
+        for (auto& t : s.dialog) Put(body, Words(t.empty() ? L" " : t, "CSS_BodyText_C", true), {0, 4, 0, 4}, Center);
+    }
+    Put(box, body, {24, 24, 24, 16}, Fill, VFill, height > 0 ? 1.f : 0.f);
+    if (ready || g_ui.syncing) {
+        void* yes = Button(ready ? s.dialogYes : L"SYNC & JOIN", ui::Yes);
+        Enable(yes, ready);
+        Put(row, yes, {8, 0, 8, 0});
+    }
+    Put(row, Button(g_ui.syncing ? L"CANCEL" : s.dialogNo, ui::No), {8, 0, 8, 0});
+    Put(box, row, {0, 0, 0, 24}, Center);
+    Put(p.window, Sized(Paper(box, {}), width, height));
+}
+
+static void Reset() { p = {}; }
+
+static void* Build() {
+    p.root = New("CanvasPanel");
+    void* shade = New("Image");
+
+    struct {
+        float c[4];
+    } black{{0, 0, 0, 0.55f}};
+
+    Ask(shade, "SetColorAndOpacity", black);
+    Show(shade, true, NoHit);
+    Place(p.root, shade, 0, 0, 0, 0, 0, 0, 1, 1);
+    void *left = New("VerticalBox"), *right = New("VerticalBox"), *below = New("HorizontalBox");
+    Place(p.root, left, 80, 48, 680, 90, 0, 0, 1, 1);
+    Place(p.root, right, -80, 48, 540, 90, 1, 0, 1, 1, 1);
+    p.head = New("HorizontalBox");
+    auto head = [&](const wchar_t* t, int id, float width) {
+        void* c = Plate(Words(t, "CSS_BodyText_C"), id, g_sort == id, 38);
+        Put(p.head, width > 0 ? Sized(c, width, 0) : c, {0, 0, id == ByPing ? 0.f : 4.f, 0}, Fill, VFill,
+            width > 0 ? 0.f : 1.f);
+    };
+    head(L"SERVER", ByName, 0);
+    head(L"ADDRESS", ByAddress, kAddress);
+    head(L"MAP", ByMap, kMap);
+    head(L"PLAYERS", ByPlayers, kPlayers);
+    head(L"PING", ByPing, kPing + 24);
+    Put(left, p.head, {0, 0, 12, 8});
+    p.views = New("HorizontalBox");
+    for (auto& [t, id] : {std::pair{L"Grid", ui::HostGrid}, std::pair{L"List", ui::HostList}}) {
+        void* c = Sized(Plate(Blocks(id == ui::HostGrid ? 2 : 1), id, false, 38), 48, 0);
+        Say(c, "SetToolTipText", t);
+        Put(p.views, c, {0, 0, 4, 0});
+    }
+    Show(p.views, false);
+    Put(left, p.views, {kEdge, 0, 12, 0});
+    p.list = New("ScrollBox");
+    Put(left, p.list, {}, Fill, VFill, 1);
+    p.address = Sized(Input(ui::FieldAddress, L"Address", p.fixed), 320, 0);
+    Put(below, p.address, {0, 8, 8, 8}, Left, Middle);
+    p.add = Button(L"ADD", ui::Add);
+    p.refresh = Button(L"REFRESH", ui::Refresh);
+    p.host = Button(L"HOST", ui::TabHost);
+    p.back = Button(L"BACK", ui::TabServers);
+    for (void* b : {p.add, p.refresh, p.back}) Put(below, b, {0, 8, 8, 8});
+    p.status = Words(L"", "CSS_BodyText_C");
+    Put(below, p.status, {12, 0, 0, 0}, Left, Middle, 1);
+    Put(below, p.host, {8, 8, 12, 8});
+    Put(left, below);
+    p.title = Heading(L"");
+    Put(right, p.title, {0, 0, 0, 16});
+    p.side = New("VerticalBox");
+    Put(right, p.side, {}, Fill, VFill, 1);
+    p.veil = New("Overlay");
+    p.window = New("Overlay");
+    void* blur = New("BackgroundBlur");
+    Ask(blur, "SetBlurStrength", 10.f);
+    Put(p.veil, blur);
+    Put(p.veil, Tint(0, 0, 0, 0.5f));
+    Put(p.veil, p.window, {}, Center, Middle);
+    Show(p.veil, false);
+    Place(p.root, p.veil, 0, 0, 0, 0, 0, 0, 1, 1);
+    p.over = p.root;
+    return p.root;  // without a parent the game would throw it away
+}
+
+static bool Clicked(void* button) {
+    static int last;
+    static ULONGLONG at;
+    const auto i = p.buttons.find(button);
+    if (i == p.buttons.end()) return false;
+    const int id = i->second;
+    const ULONGLONG now = GetTickCount64();
+    const auto& s = g_ui.s;
+    const bool twice = id == last && now - at < 450;
+    last = id;
+    at = now;
+    if (id >= ui::Server && id < ui::Map && id == ui::Server + s.server) {
+        if (twice && s.canJoin && (!s.needsPassword || !s.password.empty())) g_clicked.push_back(ui::JoinIt);
+        return true;
+    }
+    g_clicked.push_back(id);
+    return true;
+}
+
+// Shown over whichever of our tabs is open.
+static void Questions(void* root) {
+    const auto& s = g_ui.s;
+    if (p.over != root) {
+        p.over = root;
+        Place(root, p.veil, 0, 0, 0, 0, 0, 0, 1, 1);
+    }
+    for (auto& l : std::exchange(p.late, {})) Say(l.w, l.set, l.text);
+    std::wstring key;
+    if (Asking() && g_ui.down)
+        key = L"down";
+    else if (Asking()) {
+        key = (g_ui.syncing ? L"+" : L"?") + s.dialogTitle + s.dialogYes;
+        for (auto& l : s.dialog) key += L"|" + l;
+    }
+    if (key != p.askKey) {
+        p.askKey = key;
+        Question();
+    }
+    if (g_ui.down && p.progress && !s.dialog.empty() && s.dialog[0] != p.progressText) {
+        p.progressText = s.dialog[0];
+        Say(p.progress, "SetText", p.progressText);
+        Ask(p.bar, "SetWidthOverride",
+            std::max(1.f, float(kBar * std::min(1.0, double(g_ui.down->done) /
+                                                         double(std::max<uint64_t>(1, g_ui.down->total))))));
+    }
+}
+
+static void Left() {
+    const bool was = std::exchange(p.mods, false);
+    if ((std::exchange(p.active, false) || was) && Asking()) Click(ui::No);
+}  // another tab: this cancels any open question
+
+static void Tick() {
+    auto& s = g_ui.s;
+    const bool came = !std::exchange(p.active, true), asked = std::exchange(p.asked, false);
+    if (came && !asked && Hosting()) Click(ui::TabServers);  // the tab is the list, CREATE SERVER goes to hosting
+    if (came && GetTickCount64() - g_ui.refreshed > 5000) RefreshServers();
+    for (auto* all : {&p.fixed, &p.fields})
+        for (auto& f : *all) Sync(f);
+    for (int id : std::exchange(g_clicked, {})) {
+        if (id <= ByPing && id >= ByName) {
+            g_down = id == g_sort && !g_down;
+            g_sort = id;
+        } else
+            Click(id);
+    }
+    if (p.isPublic && Ask(p.isPublic, "IsChecked").get<bool>(0) != s.isPublic) Click(ui::HostPublic);
+    if (p.viaSteam && Ask(p.viaSteam, "IsChecked").get<bool>(0) != s.viaSteam) Click(ui::HostSteam);
+    if (p.open && Ask(p.open, "IsChecked").get<bool>(0) != s.open) Click(ui::HostOpen);
+    if (p.most) {
+        if (std::exchange(p.fresh, false)) {
+            Ask(p.most, "SetMinValue", 2.0);
+            Ask(p.most, "SetMaxValue", 16.0);
+            Ask(p.most, "SetStep", 1.0);
+            Say(p.most, "SetSuffix", L"");
+            Ask(p.most, "SetValue", double(s.maxPlayers));
+            p.shown = Ask(p.most, "GetValue").get<double>(0);
+        } else if (const double v = Ask(p.most, "GetValue").get<double>(0); std::abs(v - p.shown) > 0.01) {
+            p.shown = v;
+            const int to = std::clamp(int(std::lround(v)), 2, 16);
+            while (s.maxPlayers != to) Click(s.maxPlayers < to ? ui::HostMore : ui::HostLess);
+        }
+    }
+    std::wstring key = !Hosting() ? L"servers" + std::to_wstring(g_sort) + (g_down ? L"-" : L"+")
+                       : s.asList ? L"maps"
+                                  : L"cards" + std::to_wstring(Columns());
+    if (!Hosting())
+        for (auto& k : g_ui.known) {
+            key += L"|" + Wide(k.a.host) + std::to_wstring(k.a.port);
+            if (k.ok)
+                key += Wide(k.info.name) + L"/" + Wide(k.info.map) + L"/" + std::to_wstring(k.info.players) + L"/" +
+                       std::to_wstring(k.info.max) + L"/" + std::to_wstring(k.info.ping) +
+                       (k.info.password ? L"*" : L"");
+            else
+                key += k.busy ? L"..." : L"-";
+        }
+    if (key != p.listKey) {
+        p.listKey = key;
+        FillList();
+        const bool h = Hosting();
+        for (void* w : {p.head, p.address, p.add, p.refresh, p.host}) Show(w, !h);
+        Show(p.back, h);
+        Show(p.views, h && Cards());
+        for (auto& [w, id] : p.buttons)
+            if (id <= ByPing && id >= ByName)
+                Mark(w, id == g_sort);
+            else if (id == ui::HostList || id == ui::HostGrid)
+                Mark(w, id == (s.asList ? ui::HostList : ui::HostGrid));
+    } else
+        for (auto& [w, id] : p.buttons)
+            if (id >= ui::Server) Choose(w, id == (Hosting() ? ui::Map + s.map : ui::Server + s.server));
+    if (Hosting())
+        key = std::wstring(L"host") + (s.isPublic ? L"1" : L"0") + (s.hosting ? L"1" : L"0") +
+              std::to_wstring(s.difficulty);
+    else {
+        key = std::to_wstring(s.server) + s.serverTitle + L"|" + s.serverAbout + (s.canJoin ? L"j" : L"") +
+              (s.canForget ? L"f" : L"") + (s.needsPassword ? L"p" : L"") + (s.inSession ? L"s" : L"");
+        for (auto& m : s.serverMods) key += L"|" + m;
+        if (s.server >= 0 && s.server < int(g_ui.known.size()))
+            for (auto& m : g_ui.known[size_t(s.server)].info.mods)
+                if (const Mod* x = needs::Find(Wide(m.id))) key += L"|" + x->version;
+    }
+    if (key != p.sideKey) {
+        p.sideKey = key;
+        FillSide();
+    }
+    Lift();
+    Questions(p.root);
+    if (s.status != p.statusText) {
+        p.statusText = s.status;
+        Say(p.status, "SetText", s.status);
+    }
+}
+}  // namespace page::servers
+
+namespace page {
+static bool Open(int id) {
+    if (!Ready()) return false;
+    g_stayHome = 0;
+    auto& s = g_ui.s;
+    s.tab = id;
+    servers::p.asked = id != ui::TabMods;
+    s.status.clear();
+    if (id == ui::TabMods) {
+        s.picking = false;
+        s.modStatus.clear();
+    }
+    g_menuDirty = true;
+    Ask(g.header, "SelectTabByID", N(id == ui::TabMods ? "UnchainedMods" : "UnchainedServers"));
+    return true;
+}
+
+// Every frame of the home screen: the row under the mouse follows it.
+static void Drag() {
+    auto& d = drag::g_now;
+    if (!d.down && !d.up) return;
+    if (!Ready() || At<uint64_t>(g.header, off::TabsActive) != N("UnchainedMods") || g_ui.s.picking || g_session.on ||
+        servers::Asking()) {
+        d = {};
+        return;
+    }
+    const int n = drag::Step();
+    if (n < 0) return;
+    g_clicked.clear();
+    TickMods();
+}
+
+static void Clicked(void* button) {
+    g_stayHome = 0;
+    if (!Ready() || servers::Clicked(button)) return;
+    const auto i = g.buttons.find(button);
+    if (i != g.buttons.end() && !(i->second >= ui::Mod && GetTickCount64() < drag::g_quiet))
+        g_clicked.push_back(i->second);
+}  // handled later: a button must survive its own click
+
+static void Tick() {
+    if (!native::g_menu.home || !native::Alive()) {
+        g_clicked.clear();
+        return;
+    }
+    const ULONGLONG now = GetTickCount64();
+    if (g.home != native::g_menu.home) {
+        g = {};
+        servers::Reset();
+        g.home = native::g_menu.home;
+        g_clicked.clear();
+        g_polled = now + 200;
+    }
+    if (g.failed || now < g_polled) return;
+    if (!g.root) {
+        g_polled = now + 250;
+        if (!Build(servers::Build)) return;
+    }
+    g_polled = now + 60;
+    const uint64_t active = At<uint64_t>(g.header, off::TabsActive);
+    if (now < g_stayHome && active != N("Home")) {
+        g_stayHome = 0;
+        Ask(g.header, "SelectTabByID", N("Home"));
+        return;
+    }
+    if (active != N("UnchainedServers") && active != N("UnchainedMods")) servers::Left();
+    if (active != N("UnchainedMods")) g.sure = false;
+    if (active == N("UnchainedServers")) {
+        Colour();
+        servers::Tick();
+    } else if (active == N("UnchainedMods")) {
+        servers::p.active = false;
+        servers::p.mods = true;
+        TickMods();
+        servers::Questions(g.root);
+    } else {
+        g_clicked.clear();
+        if (servers::Asking()) Open(ui::TabServers);  // an answer that came after leaving the tab
+    }
+}
+}  // namespace page

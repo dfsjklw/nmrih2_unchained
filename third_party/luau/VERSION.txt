@@ -1,0 +1,2 @@
+Luau, https://github.com/luau-lang/luau commit 658989e5a686c2983fc47bbf28c20a4733aef232 (release 751, 2026-12-18)
+Unchanged. Only what runs scripts: VM, Compiler, Ast, Common, Bytecode.

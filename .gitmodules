@@ -1,0 +1,24 @@
+[submodule "plugins/all-runners"]
+	path = plugins/all-runners
+	url = ../nmr2u_all-runners.git
+[submodule "plugins/backpack"]
+	path = plugins/backpack
+	url = ../nmr2u_backpack.git
+[submodule "plugins/cheats"]
+	path = plugins/cheats
+	url = ../nmr2u_cheats.git
+[submodule "plugins/hatsune-miku"]
+	path = plugins/hatsune-miku
+	url = ../nmr2u_hatsune-miku.git
+[submodule "plugins/kz"]
+	path = plugins/kz
+	url = ../nmr2u_kz.git
+[submodule "plugins/map-vote"]
+	path = plugins/map-vote
+	url = ../nmr2u_map-vote.git
+[submodule "plugins/source-maps"]
+	path = plugins/source-maps
+	url = ../nmr2u_source-maps.git
+[submodule "plugins/source-movement"]
+	path = plugins/source-movement
+	url = ../nmr2u_source-movement.git

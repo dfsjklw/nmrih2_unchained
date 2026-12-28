@@ -1,0 +1,348 @@
+// Loads real NMRiH 1 maps (if installed), checks them and draws a picture from a spawn point.
+#include "../sdk/overlay.h"
+#include "../plugins/source-maps/src/sources.h"
+#include <fstream>
+#include <chrono>
+#include <cstdio>
+using namespace src;
+static int g_fail;
+
+static void Check(bool ok, const char* what) {
+    printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+    g_fail += !ok;
+}
+
+// Perspective view with the baked light, as the game should show it (without its own lights).
+static void Draw(const Scene& S, F3 eyeS, float yawS, const wchar_t* file) {
+    const int W = 960, H = 540;
+    std::vector<uint32_t> img(size_t(W) * H, 0xff405060);
+    std::vector<float> dep(img.size(), 1e9f);
+    const Vec3 eye = S.P(eyeS);
+    const double y = -yawS * 0.0174533, c = std::cos(y), s = std::sin(y), f = W / 2.0;
+    std::map<int, Pixels> tex, pg;
+    const auto& lin = ToLinear();
+    for (auto& p : S.parts) {
+        Vec3 o{};
+        std::array<F3, 3> ax = Axes({});
+        if (p.entity >= 0) {
+            o = S.P(S.entities[p.entity].origin);
+            if (!S.entities[p.entity].brush) ax = Axes(S.entities[p.entity].angles);
+        }
+        for (auto& b : p.batches) {
+            const Material& m = S.materials[b.material];
+            const Pixels *t = nullptr, *l = nullptr;
+            if (m.texture >= 0) {
+                auto& q = tex[m.texture];
+                if (!q.w) q = Decode(S.textures[m.texture], 1);
+                t = &q;
+            }
+            if (m.page >= 0) {
+                auto& q = pg[m.page];
+                if (!q.w) q = Decode(S.pages[m.page], 0);
+                l = &q;
+            }
+            for (size_t i = 0; i + 2 < b.tris.size(); i += 3) {
+                struct V {
+                    double x, y, z, u, v, a, b;
+                };
+
+                std::vector<V> in, out;
+                Vec3 w[3];
+                for (int k = 0; k < 3; ++k) {
+                    const int n = b.tris[i + k];
+                    Vec3 q = b.pos[n];
+                    if (p.entity >= 0) {
+                        const F3 r = Turn(ax, F3{float(q.x), float(-q.y), float(q.z)});
+                        q = {r.x + o.x, -r.y + o.y, r.z + o.z};
+                    }
+                    w[k] = q;
+                    const double dx = q.x - eye.x, dy = q.y - eye.y;
+                    in.push_back(
+                        {-dx * s + dy * c, q.z - eye.z, dx * c + dy * s, b.uv[n].u, b.uv[n].v, b.uv2[n].u, b.uv2[n].v});
+                }
+                {
+                    const Vec3 u{w[1].x - w[0].x, w[1].y - w[0].y, w[1].z - w[0].z},
+                        v{w[2].x - w[0].x, w[2].y - w[0].y, w[2].z - w[0].z};
+                    const double d = (u.y * v.z - u.z * v.y) * (eye.x - w[0].x) +
+                                     (u.z * v.x - u.x * v.z) * (eye.y - w[0].y) +
+                                     (u.x * v.y - u.y * v.x) * (eye.z - w[0].z);
+                    if (d > 0 && !m.twoSided) continue;
+                }
+                for (int k = 0; k < 3; ++k) {
+                    const V &q = in[k], &r = in[(k + 1) % 3];
+                    if (q.z > 5) out.push_back(q);
+                    if ((q.z > 5) != (r.z > 5)) {
+                        const double t2 = (5 - q.z) / (r.z - q.z);
+                        out.push_back({q.x + (r.x - q.x) * t2, q.y + (r.y - q.y) * t2, 5, q.u + (r.u - q.u) * t2,
+                                       q.v + (r.v - q.v) * t2, q.a + (r.a - q.a) * t2, q.b + (r.b - q.b) * t2});
+                    }
+                }
+                for (size_t k = 2; k < out.size(); ++k) {
+                    V v[3] = {out[0], out[k - 1], out[k]};
+                    double sx[3], sy[3];
+                    for (int q = 0; q < 3; ++q) {
+                        sx[q] = W / 2 + v[q].x / v[q].z * f;
+                        sy[q] = H / 2 - v[q].y / v[q].z * f;
+                    }
+                    const double ar = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
+                    if (std::abs(ar) < 1e-6) continue;
+                    const int x0 = int(std::clamp(std::min({sx[0], sx[1], sx[2]}), 0., W - 1.)),
+                              x1 = int(std::clamp(std::max({sx[0], sx[1], sx[2]}), 0., W - 1.)),
+                              y0 = int(std::clamp(std::min({sy[0], sy[1], sy[2]}), 0., H - 1.)),
+                              y1 = int(std::clamp(std::max({sy[0], sy[1], sy[2]}), 0., H - 1.));
+                    for (int yy = y0; yy <= y1; ++yy)
+                        for (int xx = x0; xx <= x1; ++xx) {
+                            const double b1 = ((xx - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (yy - sy[0])) / ar,
+                                         b2 = ((sx[1] - sx[0]) * (yy - sy[0]) - (xx - sx[0]) * (sy[1] - sy[0])) / ar,
+                                         b0 = 1 - b1 - b2;
+                            if (b0 < 0 || b1 < 0 || b2 < 0) continue;
+                            const double iz = b0 / v[0].z + b1 / v[1].z + b2 / v[2].z;
+                            const float z = float(1 / iz);
+                            float& d = dep[size_t(yy) * W + xx];
+                            if (z >= d) continue;
+                            auto mix = [&](double V::* q) {
+                                return (b0 * v[0].*q / v[0].z + b1 * v[1].*q / v[1].z + b2 * v[2].*q / v[2].z) / iz;
+                            };
+                            auto look = [](const Pixels& q, double u, double vv) {
+                                u -= std::floor(u);
+                                vv -= std::floor(vv);
+                                return q.px[size_t(std::min(q.h - 1, int(vv * q.h))) * q.w +
+                                            std::min(q.w - 1, int(u * q.w))];
+                            };
+                            const uint32_t tc = t ? look(*t, mix(&V::u), mix(&V::v)) : 0xffffffff;
+                            if ((m.look == Look::Mask && tc >> 24 < 128) ||
+                                (m.look == Look::Blend && (tc >> 24) * m.alpha < 128))
+                                continue;
+                            const uint32_t e = l ? look(*l, mix(&V::a), mix(&V::b)) : tc;
+                            uint32_t px = 0xff000000;
+                            for (int q = 0; q < 3; ++q)
+                                px |= uint32_t(ToSrgb(lin[e >> (8 * q) & 255] * m.glow[q] *
+                                                      (l ? S.pageRange[m.page] : 1) * 3.f))
+                                      << (16 - 8 * q);
+                            img[size_t(yy) * W + xx] = px;
+                            d = z;
+                        }
+                }
+            }
+        }
+    }
+    Gdiplus::Bitmap bm(W, H, W * 4, PixelFormat32bppARGB, reinterpret_cast<BYTE*>(img.data()));
+    CLSID png;
+    CLSIDFromString(L"{557cf406-1a04-11d3-9a73-0000f81ef32e}", &png);
+    bm.Save(file, &png);
+}
+
+// Plays the objectives: teleports to each trigger, uses each button, and counts how many steps finish without help.
+static void Play(const Files& fs, const Scene& S, const std::filesystem::path& bsp, uint32_t seed, int& steps,
+                 int& alone, bool verbose) {
+    std::optional<Nmo> n;
+    if (const auto f = Companion(fs, bsp, ".nmo")) n = LoadNmo(*f);
+    Game g(S, n, seed);
+    if (const auto f = Companion(fs, bsp, "_english.txt")) g.words = LoadWords(*f);
+    if (verbose) g.say = [](const std::string& t) { printf("       %s\n", t.c_str()); };
+    g.Start();
+    Player p;
+    const auto sp = g.Spawn();
+    if (sp) p.feet = sp->first;
+    p.eye = p.feet + F3{0, 0, 64};
+    p.look = {1, 0, 0};
+    auto run = [&](double t) {
+        for (; t > 0; t -= 0.1) {
+            g.Tick(0.1, p);
+            for (auto& x : g.st) x.dirty = false;
+        }
+    };
+    run(3);
+    if (verbose) {
+        const auto t0 = GetTickCount64();
+        for (int k = 0; k < 2000; ++k) {
+            g.Tick(0.001, p);
+            for (auto& x : g.st) x.dirty = false;
+        }
+        printf("     one frame of logic: %.3f ms\n", (GetTickCount64() - t0) / 2000.0);
+    }
+    if (!n) return;
+    for (int guard = 0; guard < 80 && !g.Done(); ++guard) {
+        const int was = g.StepNumber();
+        const bool ex = g.Extracting();
+        auto moved = [&] { return g.StepNumber() != was || g.Extracting() != ex || g.Done(); };
+        ++steps;
+        bool self = false;
+        for (int pass = 0; pass < 3 && !self; ++pass)
+            for (size_t i = 0; i < S.entities.size() && !self; ++i) {
+                const Entity& e = S.entities[i];
+                if (e.part < 0 || !g.st[i].alive || !g.st[i].on) continue;
+                const auto& c = e.cls;
+                const Part& pt = S.parts[e.part];
+                const F3 at = g.Where(int(i)) * ((pt.lo + pt.hi) * 0.5f);
+                if (c == "trigger_once" || c == "trigger_multiple" || c == "func_nmrih_extractionzone") {
+                    p.feet = at;
+                    run(0.2);
+                } else if (c.starts_with("trigger_progress") || c == "trigger_keypad" || c == "func_button" ||
+                           c == "func_door_rotating" || c == "prop_door_rotating" || c.starts_with("func_breakable")) {
+                    p.eye = at + F3{0.1f, 0, 0};
+                    p.look = {-1, 0, 0};
+                    p.feet = {0, 0, 90000};
+                    if (c.starts_with("trigger_p") || c == "trigger_keypad") {
+                        p.useHeld = true;
+                        run(std::min(20.f, e.Num("use_length", 5)) + 0.5);
+                        p.useHeld = false;
+                    } else if (c.starts_with("func_br")) {
+                        for (int k = 0; k < 12; ++k) {
+                            p.attack = true;
+                            g.Tick(0.01, p);
+                        }
+                        p.attack = false;
+                    } else {
+                        p.use = true;
+                        g.Tick(0.05, p);
+                        p.use = false;
+                    }
+                    run(0.1);
+                }
+                self = moved();
+            }
+        if (!self) {
+            run(40);
+            self = moved();
+        }
+        if (self)
+            ++alone;
+        else if (!g.Complete())
+            break;
+        run(0.2);
+    }
+    if (!g.Done()) {
+        printf("FAIL objectives cannot be finished\n");
+        ++g_fail;
+    }
+}
+
+int wmain(int argc, wchar_t** argv) {
+    {
+        namespace fs = std::filesystem;
+        const fs::path t = fs::temp_directory_path() / "unchained_folders", own = t / "own" / "maps",
+                       other = t / L"m\u00e4ps here";
+        std::error_code ec;
+        fs::create_directories(own, ec);
+        fs::create_directories(other, ec);
+        fs::remove(own / "folders.txt", ec);
+        std::ofstream(other / "my_map.bsp");
+        auto count = [&] {
+            int n = 0;
+            for (auto& m : FindLibrary({}, own).maps) n += m.name == L"my_map";
+            return n;
+        };
+        Check(count() == 0, "an unknown folder is not searched");
+        KnowFolder(own, other);
+        KnowFolder(own, other);
+        Check(count() == 1 && KnownFolders(own).size() == 1, "a folder is remembered once its map was opened");
+    }  // a folder of installed games or "auto", output folder, maps...
+    setvbuf(stdout, nullptr, _IONBF, 0);
+    Gdiplus::GdiplusStartupInput in;
+    ULONG_PTR token;
+    Gdiplus::GdiplusStartup(&token, &in, nullptr);
+    const std::wstring where = argv[1];
+    const Library lib =
+        FindLibrary(where == L"auto" ? SteamCommon() : std::vector<std::filesystem::path>{where}, "none/maps");
+    if (lib.maps.empty()) {
+        printf("source maps: skipped, NMRiH 1 is not installed\n");
+        return 0;
+    }
+    for (int i = 3; i < argc; ++i) try {
+            const auto t0 = std::chrono::steady_clock::now();
+            Files fs;
+            for (auto& c : lib.content) fs.AddFolder(c);
+            const auto t1 = std::chrono::steady_clock::now();
+            std::filesystem::path file;
+            if (std::filesystem::path(argv[i]).is_absolute()) file = argv[i];
+            for (auto& m : lib.maps)
+                if (m.name == argv[i]) file = m.file;
+            if (i == 3) printf("     %d maps found\n", int(lib.maps.size()));
+            if (file.empty()) {
+                printf("     %ls is not installed, skipped\n", argv[i]);
+                continue;
+            }
+            AddOwnFolder(fs, file);
+            Scene S = Loader::LoadLit(fs, 2.2, file);
+            const auto t2 = std::chrono::steady_clock::now();
+            auto ms = [](auto a, auto b) {
+                return int(std::chrono::duration_cast<std::chrono::milliseconds>(b - a).count());
+            };
+            size_t v = 0, t = 0, b = 0, st = 0, tb = 0, bad = 0;
+            for (auto& p : S.parts) {
+                b += p.batches.size();
+                st += p.solid.tris.size() / 3;
+                for (auto& q : p.batches) {
+                    v += q.pos.size();
+                    t += q.tris.size() / 3;
+                    for (int k : q.tris) bad += k < 0 || k >= int(q.pos.size());
+                    for (auto& w : q.pos) bad += !std::isfinite(w.x + w.y + w.z);
+                    if (S.materials[q.material].page >= 0)
+                        for (auto& w : q.uv2) bad += !(w.u > -0.01 && w.u < 1.01 && w.v > -0.01 && w.v < 1.01);
+                }
+            }
+            for (auto* l : {&S.textures, &S.pages})
+                for (auto& q : *l)
+                    for (auto& m : q.mips) tb += m.size();
+            printf(
+                "%ls: files %d ms, map %d ms, faces %d props %d ents %d ladders %d parts %d draws %d verts %d tris %d "
+                "solid %d mats %d textures %d pages %d (%d MB) missing %d\n",
+                argv[i], ms(t0, t1), ms(t1, t2), S.faces, S.props, int(S.entities.size()), int(S.ladders.size()),
+                int(S.parts.size()), int(b), int(v), int(t), int(st), int(S.materials.size()), int(S.textures.size()),
+                int(S.pages.size()), int(tb >> 20), S.missing);
+            printf("     face sides %d %d / %d %d\n", S.sides[0][0], S.sides[0][1], S.sides[1][0], S.sides[1][1]);
+            if (Nmo dummy; S.lightAt) {
+                float lo = 99, hi = 0;
+                int n = 0;
+                for (auto& e : S.entities)
+                    if (e.cls.starts_with("info_player") || e.cls.starts_with("item_")) {
+                        const F3 l = S.lightAt(e.origin + F3{0, 0, 40});
+                        const float m = std::max({l.x, l.y, l.z});
+                        lo = std::min(lo, m);
+                        hi = std::max(hi, m);
+                        ++n;
+                    }
+                printf("     light on the player at %d places: %.3f to %.3f\n", n, lo, hi);
+                Check(!n || (hi > 0.01f && std::isfinite(hi)), "the map's light can be asked for after loading");
+            }
+            {
+                int br = 0;
+                for (auto& e : S.entities) br += e.part >= 0 && (e.health > 0 || e.cls.starts_with("func_breakable"));
+                size_t far3 = 0;
+                for (auto& q : S.parts)
+                    if (q.sky)
+                        for (auto& b2 : q.batches) far3 += b2.tris.size() / 3;
+                printf("     sky box %d, sky triangles %d, breakables %d, sounds %d\n", S.skyBox, int(far3), br,
+                       int(S.sounds.size()));
+            }
+            Check(!bad && S.faces > 0 && st > 0, "map is complete and sound");
+            if (GetEnvironmentVariableW(L"SHOW_MISSING", nullptr, 0)) printf("%s", S.missingNames.c_str());
+            {
+                int steps = 0, alone = 0;
+                for (uint32_t seed = 1; seed <= 2; ++seed)
+                    Play(fs, S, file, seed, steps, alone, seed == 1 && argc == 4);
+                if (steps)
+                    printf("     objectives: %d steps played, %d finished by the map's own logic\n", steps, alone);
+            }
+            if (std::wstring(argv[i]).starts_with(L"de_")) {
+                for (auto& e : S.entities)
+                    if (e.cls == "info_player_terrorist") {
+                        Draw(S, e.origin + F3{0, 0, 64}, e.angles.yaw,
+                             (std::filesystem::path(argv[2]) / (file.stem().wstring() + L".png")).c_str());
+                        break;
+                    }
+            }
+            for (auto& e : S.entities)
+                if (e.cls == "info_player_nmrih") {
+                    Draw(S, e.origin + F3{0, 0, 64}, e.angles.yaw,
+                         (std::filesystem::path(argv[2]) / (file.stem().wstring() + L".png")).c_str());
+                    break;
+                }
+        } catch (const std::exception& e) {
+            printf("FAIL %ls: %s\n", argv[i], e.what());
+            ++g_fail;
+        }
+    printf("source maps: %d failures\n", g_fail);
+    return g_fail != 0;
+}

@@ -1,0 +1,13 @@
+build/
+game/
+files/
+bin/
+obj/
+setup.log
+*.exe
+*.exe.old
+*.zip
+
+# Made by others
+*.bsp
+addons/

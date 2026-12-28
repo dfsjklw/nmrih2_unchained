@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unchained scripting</title>
+<style>
+:root { --bg: #0d0b0b; --panel: #151212; --line: #2c2525; --text: #d9d2cd; --dim: #92877f; --red: #e0463c; --code: #0a0808; --string: #d9a066; --word: #e8867e; }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 76px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+a { color: inherit; }
+code, pre, .sig { font-family: Consolas, "Cascadia Mono", Menlo, monospace; font-size: 14px; }
+header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: 12px 20px; background: var(--panel); border-bottom: 2px solid var(--red); }
+h1 { margin: 0; font-size: 17px; letter-spacing: .06em; text-transform: uppercase; }
+#find { flex: 1 1 200px; min-width: 0; padding: 9px 12px; background: var(--code); color: var(--text); border: 1px solid var(--line); font-size: 15px; }
+#find:focus, button:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; }
+.sides { display: flex; }
+button { padding: 8px 12px; background: var(--code); color: var(--dim); border: 1px solid var(--line); margin-left: -1px; font: inherit; cursor: pointer; }
+button[aria-pressed=true] { color: #fff; background: #3a1714; border-color: var(--red); position: relative; }
+#count { color: var(--dim); min-width: 5.5em; text-align: right; font-variant-numeric: tabular-nums; }
+.page { display: grid; grid-template-columns: 210px minmax(0, 1fr); max-width: 1240px; margin: 0 auto; }
+nav { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 64px); overflow: auto; padding: 18px 10px 30px 20px; }
+nav a { display: block; padding: 3px 8px; color: var(--dim); text-decoration: none; border-left: 2px solid transparent; }
+nav a:hover, nav a.on { color: #fff; border-color: var(--red); }
+main { padding: 8px 20px 80px; min-width: 0; }
+h2 { margin: 30px 0 8px; padding-bottom: 5px; font-size: 19px; border-bottom: 1px solid var(--line); }
+.note { color: var(--dim); max-width: 78ch; margin: 6px 0 12px; }
+.entry { padding: 9px 0 10px; border-bottom: 1px solid #1d1818; }
+.entry:target { background: #1f1413; box-shadow: -8px 0 0 #1f1413, -10px 0 0 var(--red); }
+.sig { display: block; color: #fff; text-decoration: none; overflow-wrap: anywhere; }
+.sig:hover b { text-decoration: underline; }
+.sig b { color: var(--word); font-weight: 600; }
+.sig i { color: var(--dim); font-style: normal; }
+.side { float: right; margin-left: 10px; padding: 0 7px; color: var(--dim); border: 1px solid var(--line); font-size: 12px; }
+.what { max-width: 82ch; }
+pre { margin: 8px 0 4px; padding: 10px 12px; background: var(--code); border: 1px solid var(--line); overflow-x: auto; line-height: 1.45; tab-size: 4; }
+pre .s { color: var(--string); } pre .k { color: var(--word); } pre .c { color: var(--dim); }
+mark { background: #6b2620; color: inherit; }
+#none { padding: 40px 0; color: var(--dim); }
+[hidden] { display: none !important; }
+@media (max-width: 780px) { .page { display: block; } nav { display: none; } header { position: static; } html { scroll-padding-top: 8px; } }
+</style>
+</head>
+<body>
+<header>
+<h1>Unchained scripting</h1>
+<input id="find" type="search" placeholder="Search  ( / )" aria-label="Search" autocomplete="off" spellcheck="false">
+<div class="sides" role="group" aria-label="Side"><button data-side="" aria-pressed="true">All</button><button data-side="s" aria-pressed="false">Server</button><button data-side="c" aria-pressed="false">Client</button></div>
+<span id="count" role="status"></span>
+</header>
+<div class="page"><nav aria-label="Sections"></nav><main><p id="none" hidden>Nothing found</p></main></div>
+<!-- One entry a line: signature -> result :: what it does [:: s or c, when it only works on that side]
+     "# Section :: s" starts a section, "> " is a note, lines after an entry that start with a tab are its example.
+     tests\test_docs.cpp compares this with the functions there are. -->
+<script type="text/plain" id="api">
+# Start
+> A mod is a folder in game\Unchained\mods with a mod.ini, Luau scripts and assets. A script can have up to 400 KB. Type !reload after a change. Unchained\unchained.log lists errors with file and line. 100 units are one metre.
+	-- server\hello.luau
+	AddCommand("hello", function(player, args)
+	    Everyone:ShowMessage(`{player.name} says hello`)
+	    player:Give("Crowbar")
+	end)
+server\*.luau :: Runs on the host. Everything it draws also appears on the screens of joined players, who need no copy of the mod. :: s
+client\*.luau :: Runs on each player's own computer, where GetPlayers() returns only that player. A server allows the host's mods, plus Side=client mods if the host ticks Allow client mods. :: c
+shared\*.luau :: Runs on the host and on each player's computer, separately. Use it for movement, which both sides calculate. Needs Side=both.
+lib\*.luau :: Holds modules for require.
+assets\ :: Holds files for ReadAsset.
+mod.ini :: Describes the mod and declares its settings. Mods load in the order of the MODS tab, each after those it requires.
+	[Mod]
+	Id=my-mod                 ; lowercase letters, digits, - and _
+	Name=My Mod
+	Version=1.0.0
+	Author=Me
+	Description=What it does
+	Side=host                 ; host, client or both
+	Requires=other-mod >= 1.2
+	Conflicts=another-mod
+	Unchained=1.0             ; the oldest version it works with
+
+	[Setting.Power]           ; GetSetting("Power")
+	Label=Power
+	Type=number               ; or bool
+	Default=5
+	Min=0
+	Max=10
+	Step=1
+
+# Events
+> Return true from a listener to stop the event, where the entry says so.
+On(name, fn) :: Calls fn(e) each time the event happens.
+	On("zombie_death", function(e)
+	    if e.attacker and IsPlayer(e.attacker) and e.headshot then
+	        e.attacker:Heal(5)
+	    end
+	end)
+Off(name, fn) -> boolean :: Stops calling fn for that event.
+"player_connect" :: e.player joined. Their character may appear later. :: s
+"player_ready" :: e.player can now see what scripts draw. Fires again for everybody after the scripts restart. :: s
+"player_disconnect" :: e.player leaves. :: s
+"player_spawn" :: e.player has a new character. :: s
+"player_say" :: e.player wrote e.text. Return true to hide the line. :: s
+"player_hurt" :: e.player, e.attacker (player, zombie or nil), e.damage, e.headshot. Change e.damage, or return true to block it. :: s
+"zombie_hurt" :: e.victim, e.attacker, e.damage, e.headshot. Works like player_hurt. :: s
+	On("zombie_hurt", function(e)
+	    if not e.headshot then
+	        return true -- only headshots count
+	    end
+	end)
+"player_death" :: e.victim, e.attacker, e.headshot, e.reason: damage, fall, infection, downed or instakill. :: s
+"zombie_death" :: Has the same fields as player_death. :: s
+"zombie_spawn" :: e.zombie appeared. :: s
+"player_shoot" :: e.player fired a gun. :: s
+"player_down" :: e.player went down or got up. e.value is the new state and e.old the previous one. Fires a moment after the change. :: s
+"player_extract" :: e.player got out. Has e.value and e.old. :: s
+"player_infected" :: e.player caught or lost the infection. Has e.value and e.old. :: s
+"player_crouch" :: e.player crouched or stood up. Has e.value and e.old.
+"player_sprint" :: e.player started or stopped sprinting. Has e.value and e.old.
+"player_weapon" :: e.player switched weapons. e.value is the class of the new one.
+"player_area" :: e.player entered another part of the map. e.value is its name.
+"item_drop" :: e.player dropped e.item. :: s
+"item_use" :: e.player used e.item. e.action is Pickup, EquipWeapon, OpenHeld or another action. Return true to stop the game's own reaction. :: s
+"item_select" :: The player at this computer picked e.text in the item wheel.
+"door_open" :: e.entity opened or closed. e.value is the new state and e.old the previous one.
+"door_lock" :: Somebody locked or unlocked the door e.entity. Has e.value and e.old.
+"power" :: The power panel e.entity went on or off. Has e.value and e.old.
+"objective_active" :: The objective e.entity started or stopped. Has e.value and e.old.
+"objective_complete" :: The players finished the objective e.entity. Has e.value and e.old.
+"match_state" :: The match moved to the state e.value.
+"map_start" :: The server's scripts started on the map e.text. :: s
+"client_message" :: A client script of e.player sent e.text. Players can forge it, so check the content. :: s
+"message" :: The server sent e.text with Player:Send or SendToAll. :: c
+"settings_changed" :: Somebody changed a setting. Read yours again.
+"frame" :: Fires before each movement step of the player at this computer. e.dt is the time in seconds.
+"player_move" :: Fires on each step of walking or falling. Set m.velocity and return true to replace the game's movement. Also has m.id, .mine, .dt, .ground, .landed, .jump, .duck, .speed, .wish, .forward and .side.
+	On("player_move", function(m)
+	    if not m.ground then
+	        m.velocity += Vector(0, 0, 300 * m.dt) -- lighter
+	        return true
+	    end
+	end)
+"player_jump" :: Has j.id, j.mine, j.before (velocity before the jump) and j.velocity (after it). Change j.velocity and return true.
+
+# Commands and keys
+AddCommand(name, fn, help) :: Adds !name and /name in chat, and name in the console. A line with / stays out of the chat. fn(player, args) gets the text after the name as args. :: s
+	AddCommand("tp", function(player, args)
+	    local target = FindPlayer(args)
+	    if target then
+	        player:SetOrigin(target:GetOrigin())
+	    end
+	end)
+AddAdminCommand(name, fn, help) :: Adds a command for the host and the admins in Unchained\admins.txt (one SteamID64 per line). :: s
+SplitArgs(text) -> list :: Splits text into words. Quotes keep "several words" together.
+RunCommand(text) -> boolean :: Runs a command as if the player at this computer typed it.
+OnKey(key, fn) :: Calls fn(player, down) when any player presses or releases the key. Ignores keys while they type or use a menu. :: s
+	OnKey("G", function(player, down)
+	    if down then
+	        player:SetVelocity(player:GetForward() * 1500 + Vector(0, 0, 500))
+	    end
+	end)
+BindKey(key, fn) :: Calls fn(down) for a key of the player at this computer, such as "G", "SpaceBar", "LeftControl" or "F1".
+IsKeyDown(key) -> boolean :: Checks a key of the player at this computer.
+
+# Time
+After(seconds, fn) -> id :: Calls fn once, after that many seconds.
+Every(seconds, fn) -> id :: Calls fn again and again, that many seconds apart.
+Cancel(id) :: Stops an After, Every or Watch.
+Async(fn, ...) :: Runs fn now. Use Wait inside it to pause fn while the game goes on.
+	Async(function()
+	    for i = 3, 1, -1 do
+	        Everyone:ShowMessage(i, 1)
+	        Wait(1)
+	    end
+	    Everyone:ShowMessage("GO", 1, "66ff66")
+	end)
+Wait(seconds) :: Pauses the function. Works only inside Async.
+GetTime() -> number :: Returns the seconds since the game started.
+
+# On screen
+> SetHudText and the functions below draw for the player at this computer. player:SetHudText(...) draws for one player. Everyone:SetHudText(...) draws for all, including players who join later. x and y go from 0 to 1. Colours are "rrggbb".
+SetHudText(name, text, x, y, size, color) :: Draws text under a name you choose. The same name replaces it, and nil as text removes it.
+	Everyone:SetHudText("wave", "WAVE 3", 0.5, 0.08, 1.5, "ffcc66")
+	player:SetHudText("score", `{score} points`, 0.9, 0.1)
+SetHudBox(name, x, y, width, height, color, opacity) :: Draws a box. Width and height are pixels on a screen 1080 high.
+SetHudImage(name, path, x, y, width, height, color, opacity) :: Draws one of the game's pictures.
+RemoveHud(name) :: Removes a text, box or picture.
+ShowMessage(text, seconds, color) :: Shows large text in the middle of the screen, for 3 seconds by default.
+PrintToAll(text) :: Prints a line for everybody. :: s
+SetScreenFade(color, from, to, seconds) -> boolean :: Fades the screen to a colour, from one strength to another.
+SetCamera(where, distance, turn) :: Moves the camera "behind" or "front" of the player. turn is in degrees per second. nil returns to their own eyes.
+WorldToScreen(at) -> Vector or nil :: Returns x and y from 0 to 1, or nil for a point behind the player.
+ScreenToWorld(x, y) -> { at, forward } :: Returns the point and direction behind a spot on the screen.
+GetCameraView() -> { at, angles, fov }
+GetScreenSize() -> Vector
+
+# Menus and votes
+ShowMenu(title, items, fn) :: Shows a menu to the player at this computer. fn(choice) gets 1, 2 and so on, or nil when they close it.
+CloseMenu()
+ShowGrid(groups, fn) :: Shows squares with items to click on. fn(group, index) gets the click, and fn(nil) runs when they close it. Call ShowGrid again to change the content.
+	player:ShowGrid({
+	    { title = "Shop", items = { { item = "Rifle_MC15", text = "MC15 $200" } }, slots = 12 },
+	    { title = "Inventory", items = player:GetItems() },
+	}, function(group, index)
+	end)
+CloseGrid()
+StartVote(title, options, seconds, fn) -> cancel :: Shows a menu to everybody. fn(winner, counts) runs when all players chose or time runs out. winner is nil without votes. Call cancel() to stop the vote. :: s
+	StartVote("Next mode", { "Gun game", "Infection" }, 20, function(winner)
+	    print(winner)
+	end)
+Everyone:ShowMenu(title, items, fn) :: Shows the menu to all players and calls fn(player, choice) for each. :: s
+Everyone:CloseMenu() :: Closes the menu of every player. :: s
+Everyone:Print(text) :: Prints a line for every player. :: s
+Everyone:Send(text) :: Sends text to every player's client scripts. :: s
+Everyone:Fade(color, from, to, seconds) :: Fades the screen of every player. :: s
+
+# Players
+GetPlayers() -> list
+GetPlayer(id) -> Player or nil
+FindPlayer(text) -> Player or nil :: Finds a player by part of the name or by SteamID. Returns nil when several match.
+GetLocalPlayer() -> Player or nil :: Returns the player at this computer.
+GetNearestPlayer(at) -> Player or nil
+RespawnPlayers() -> boolean :: Brings back dead players. :: s
+player.id :: The player's number. Players also have .name, .steamid, .host and .admin.
+player.data :: Your own table for this player, kept until they leave. Each script gets a separate one.
+	player.data.score = (player.data.score or 0) + 1
+Player:Print(text) :: Prints a line only this player sees.
+Player:SetHudText(name, text, x, y, size, color) :: Draws on this player's screen, like SetHudText. The functions below, down to Fade, work the same way.
+Player:SetHudBox(name, x, y, width, height, color, opacity)
+Player:SetHudImage(name, path, x, y, width, height, color, opacity)
+Player:RemoveHud(name)
+Player:ShowMessage(text, seconds, color)
+Player:PlaySound(path, at)
+Player:CreateEffect(path, at, size, yaw)
+Player:ShowMenu(title, items, fn)
+Player:CloseMenu()
+Player:ShowGrid(groups, fn)
+Player:CloseGrid()
+Player:Fade(color, from, to, seconds) -> boolean
+Player:Shake(class, scale) :: Plays one of the game's camera shakes.
+Player:SetView(entity, seconds) :: Shows the view of another entity. nil returns to their own eyes.
+Player:Send(text) :: Sends up to 8000 letters to the player's client scripts. :: s
+Player:Kick(reason) -> boolean :: s
+Player:IsConnected() -> boolean
+Player:SetHealth(amount) -> boolean :: s
+Player:IsDowned() -> boolean
+Player:Revive() -> boolean :: s
+Player:IsInfected() -> boolean
+Player:Infect() -> boolean :: s
+Player:Cure() -> boolean :: s
+Player:GetAngles() -> Vector :: Returns where they look as pitch, yaw and roll.
+Player:SetAngles(pitch, yaw, roll) -> boolean
+Player:SetFrozen(on) -> boolean :: Holds the player in place.
+Player:SetMoveLock(on) -> boolean :: Stops walking and leaves looking around free.
+Player:SetTrusted(on) -> boolean :: Makes the server accept the position the player's game reports. :: s
+Player:SetPlayerCollision(on) -> boolean :: false lets them walk through players and zombies. Call it on both sides, and again after a respawn.
+Player:Jump(hold) -> boolean :: Makes the host's own character jump. :: s
+Player:StopJump() -> boolean :: Ends a held jump. :: s
+Player:SetGod(on) :: Makes the player immune to damage. :: s
+Player:SetNoTarget(on) :: Makes zombies ignore the player. :: s
+Player:ToggleFly() :: s
+Player:ToggleGhost() :: s
+Player:ToggleInfiniteAmmo() :: s
+Player:ToggleInfiniteStamina() :: s
+Player:ToggleBottomlessClip() :: s
+Player:GetStamina() -> number
+Player:GetMaxStamina() -> number
+Player:SetStamina(amount) :: s
+Player:SetSpeedScale(scale) :: s
+Player:IsAiming() -> boolean
+Player:GetAim(range) -> trace :: Returns what they look at. See TraceEntity.
+	local aim = player:GetAim()
+	if aim and aim.entity then
+	    player:Print(aim.entity:GetClass())
+	end
+Player:GetArea() -> string :: Returns the name of the place they are in.
+Player:GetState() -> Entity
+Player:GetKills() -> number
+Player:GetDeaths() -> number
+Player:GetScore() -> number
+Player:AddScore(kind, count) :: Adds score of a kind, such as "KillZombie". :: s
+Player:GetPing() -> number
+Player:GetSupplies() -> number
+Player:SetSupplies(amount) :: s
+Player:IsExtracted() -> boolean
+Player:Extract() :: s
+Player:Craft(recipe, level) :: s
+Player:GiveSkill(name) :: s
+Player:AddTag(tag) :: s
+Player:RemoveTag(tag) :: s
+Player:SetBloody(amount) :: Sets the blood on them, from 0 to 1.
+Player:RechargeFlashlight(part) :: s
+SetPlayerModel(name) -> boolean :: Sets a model from GetModels(). nil restores their own body. Only this player sees it: on the responder in the menu, and from outside while playing; see SetCamera. :: c
+GetModels() -> list :: Lists the folders in your mod's models folder that hold a .pmd. :: c
+
+# Items and weapons
+GetItems() -> list :: Lists the names of all items in the game.
+FindItem(text) -> name or nil :: Finds an item by part of its name or title. Returns nil when several match.
+GetItemTitle(name) -> string
+Player:Give(item) -> boolean :: Puts an item in their inventory, or at their feet if it does not fit. Takes a name, or a part that matches one item. :: s
+Player:GetItems() -> list :: Lists the names of what they carry.
+Player:HasItem(name) -> boolean
+Player:DropItem(name) -> boolean :: s
+Player:RemoveItem(name) -> boolean :: Destroys an item they carry. :: s
+Player:ClearItems() -> number :: Destroys everything they carry except body armour, and returns the count. :: s
+Player:GetAmmoType() -> string or nil :: Returns the ammo type of the gun in hand.
+Player:GetAmmo(type) -> number
+Player:GiveAmmo(type, count) :: s
+	player:GiveAmmo(player:GetAmmoType(), 30)
+Player:TakeAmmo(type, count) -> number :: s
+Player:GetClip() -> number or nil
+Player:GetClipSize() -> number or nil
+Player:Attach(name) :: Adds an attachment to the weapon in hand. :: s
+Player:Unattach(name) :: s
+Player:GetWeight() -> number :: Returns the carried weight in grams.
+Player:GetMaxWeight() -> number
+Player:SetMaxWeight(grams) :: s
+SpawnItem(name, at) -> Item or nil :: Puts an item in the world. Returns nil while no player has a character. :: s
+GetItemsNear(at, radius) -> list
+item.name :: The item's name. Items also have .id.
+Item:GetTitle() -> string
+Item:IsValid() -> boolean
+Item:GetOrigin() -> Vector
+Item:SetOrigin(at) -> boolean :: s
+Item:GiveTo(player) -> boolean :: Gives the item to a player, or leaves it at their feet if it does not fit. :: s
+Item:Hide() -> boolean :: Takes the item out of the world and keeps its state, such as loaded ammo. :: s
+Item:Show() -> boolean :: s
+Item:IsHidden() -> boolean
+Item:Remove() -> boolean :: s
+DefineItem(name, look) :: Gives one of the game's items another name, text, icon, model or weight while the mod runs. Call it in shared\ so that everybody sees the change.
+	DefineItem("Gear_PowerCable", {
+	    name = "Backpack", text = "Holds 12 things",
+	    icon = "/Game/...", model = "/Game/...",
+	    weight = 1.5, hold = "OpenHeld", -- something to do by holding E
+	})
+GetThrown() -> list :: Lists grenades and bottles in the air, with .kind and .owner. The search is slow, so run it after a throw.
+
+# Zombies
+GetZombies() -> list
+GetZombiesNear(at, radius) -> list :: Lists zombies, nearest first.
+SpawnZombie(kind, at) -> boolean :: Spawns a walker, runner, shambler, crawler or any. Needs walkable ground at least 6 metres from players. The game allows 150 at a time. The zombie_spawn event hands you the zombie. :: s
+KillAllZombies() :: s
+SetZombieSpawnRate(rate) :: Scales how many zombies the game spawns. 1 is the default. :: s
+GetZombieManager() -> Entity
+zombie.type :: The zombie's kind. Zombies also have .id and .data.
+	-- a boss
+	On("zombie_spawn", function(e)
+	    if RandomInt(1, 20) == 1 then
+	        e.zombie:SetHealth(2000)
+	        e.zombie:SetScale(1.6)
+	        e.zombie.data.boss = true
+	    end
+	end)
+Zombie:SetHealth(amount) -> boolean :: Sets the health, and raises the maximum when needed. :: s
+Zombie:MoveTo(at, near) :: s
+Zombie:Follow(who, near) :: s
+Zombie:Stop() :: s
+Zombie:SetMind(on) -> boolean :: false switches off its own behaviour. :: s
+Zombie:Walk(direction) -> boolean :: Walks in a direction until you call it with Vector(). :: s
+Zombie:Face(yaw) -> boolean :: s
+Zombie:SetSpeed(speed) -> boolean :: s
+Zombie:GetSpeed() -> number
+Zombie:SetCrawler(on) :: s
+
+# Players and zombies
+IsPlayer(x) -> boolean
+IsZombie(x) -> boolean
+GetCharactersNear(at, radius) -> list
+Character:IsAlive() -> boolean
+Character:IsValid() -> boolean
+Character:GetHealth() -> number
+Character:GetMaxHealth() -> number
+Character:SetMaxHealth(amount) -> boolean :: s
+Character:Hurt(amount, attacker) -> boolean :: s
+Character:Heal(amount) -> boolean :: s
+Character:Kill() -> boolean :: s
+Character:GetOrigin() -> Vector :: Returns the middle of the body.
+Character:SetOrigin(at) -> boolean
+Character:GetVelocity() -> Vector
+Character:SetVelocity(velocity) -> boolean
+Character:GetEyes() -> { at, angles }
+Character:GetBones() -> list
+Character:GetBone(name) -> Vector :: Returns the position of a bone, such as "SK_Head".
+Character:GetWeapon() -> Entity or nil
+Character:GetController() -> Entity or nil
+Character:IsMoving() -> boolean
+Character:IsCrouched() -> boolean
+Character:IsSprinting() -> boolean
+Character:IsOnGround() -> boolean
+Character:SetScale(scale) :: s
+Character:SetGravityScale(scale) :: s
+Character:SetAnimSpeed(speed)
+Character:GetStability() -> number
+Character:GetShield() -> number
+Character:HasTag(tag) -> boolean
+Character:GetAttributes() -> table :: Returns the numbers behind damage, speed, stamina, recoil and more.
+Character:GetAttribute(name) -> number or nil
+Character:SetAttribute(name, value) -> boolean :: s
+	player:SetAttribute("MovementSpeedMultiplier", 1.5)
+
+# Things in the world
+> Everybody sees what a server script makes here, and sees it move, turn, hide and disappear. A client script makes things only its player sees. A shared script makes one on each side.
+CreateBox(at, size, look) -> Box or nil :: Makes a solid box around at. look is "plain" or "grid". The game allows 2000 at a time.
+CreateProp(model, at, scale) -> Box or nil :: Places one of the game's models.
+CreateText(text, at, angles, color, size) -> Entity or nil :: Writes text in the world. It needs a light to be readable.
+	local sign = CreateText("SAFE", at, Vector(0, 90, 0), "66ff66", 30)
+	Every(1, function() sign:SetText(math.floor(GetTime())) end)
+CreateLight(at, color, intensity, radius) -> Entity or nil
+CreateSpotLight(at, angles, color, intensity, radius, cone) -> Entity or nil
+CreateDecal(material, at, size, angles, seconds) -> Entity or nil
+CreateEffect(path, at, size, yaw) -> Box or nil :: Plays one of the game's effects.
+CreateEffectOn(entity, path, socket, offset, scale) -> Entity or nil :: Plays an effect on an entity, for the player at this computer.
+PlaySound(path, at) -> boolean :: Plays one of the game's sound events, on the player unless you pass at.
+PlaySoundOn(entity, path) -> boolean :: Plays a sound on an entity, for the player at this computer.
+Box:IsValid() -> boolean
+Box:GetOrigin() -> Vector
+Box:SetOrigin(at) -> boolean
+Box:SetAngles(pitch, yaw, roll) -> boolean
+Box:SetSolid(on)
+Box:Remove() -> boolean
+Box:AttachTo(player, bone, offset, pitch, yaw, roll) -> boolean :: Fixes the box to a player. Everybody except the wearer sees it. :: s
+CreateZone(a, b) -> Zone :: Makes a zone between two corners, or around a when b is a distance.
+	CreateZone(Vector(0, 0, 0), 500)
+	    :OnEnter(function(player) player:ShowMessage("Safe zone") end)
+	    :OnLeave(function(player) player:ShowMessage("Careful", 2, "ff4433") end)
+Zone:OnEnter(fn) -> Zone :: Calls fn(player) when a player enters.
+Zone:OnLeave(fn) -> Zone :: Calls fn(player) when a player leaves or dies.
+Zone:GetPlayers() -> list
+Zone:Contains(at) -> boolean
+Zone:Remove()
+Explode(entity) -> boolean :: Blows up anything explosive. :: s
+
+# Looking around
+Trace(from, to) -> trace :: Returns the first thing between two points as { hit, at, normal, part }. part is the share of the way, from 0 to 1.
+TraceEntity(from, to, ignore, channel) -> trace :: Works like Trace and adds .entity, .component and .bone.
+TraceSphere(from, to, radius, ignore, channel) -> trace :: Works like TraceEntity with a thick line.
+CanSee(from, to, ignore) -> boolean :: Checks that nothing blocks the line between two points.
+GetGroundPoint(at, reach) -> Vector or nil :: Returns the nearest walkable point.
+GetRandomPoint(at, radius) -> Vector or nil :: Returns a random point that somebody can reach from at.
+GetPath(from, to) -> list or nil :: Lists the points of a walkable route.
+
+# Doors, power and objectives
+GetDoors() -> list
+GetDoorsNear(at, radius) -> list
+Door:IsOpen() -> boolean
+Door:IsLocked() -> boolean
+Door:Open(by) :: s
+Door:Close(by) :: s
+Door:Toggle(by) :: s
+Door:Lock() :: s
+Door:Unlock(by) :: s
+Door:GetOpening() -> number :: Returns how far the door is open, from 0 to 1.
+Door:SetOpening(part) :: s
+Door:HasPlanks() -> boolean
+Door:SetUnbreakable(on) :: s
+GetWindows() -> list
+GetPowerPanels() -> list
+Panel:IsPowered() -> boolean
+Panel:AddFuse(by, socket) :: s
+Panel:RemoveFuse(by, socket) :: s
+GetGenerators() -> list
+Generator:IsPowered() -> boolean
+Generator:SetPower(on) :: s
+GetObjectives() -> list
+Objective:IsActive() -> boolean
+Objective:IsComplete() -> boolean
+Objective:Start() :: s
+Objective:Complete() :: s
+Objective:Stop() :: s
+
+# Match and server
+GetMap() -> string
+GetMaps() -> list
+OpenMap(name) -> boolean :: Opens a map from GetMaps(). :: s
+GetMatchState() -> string
+GetMatchTime() -> number
+GetTimeLeft() -> number
+SetTimeLeft(seconds) :: s
+SetTimerPaused(on) :: s
+SetRespawns(on) :: s
+FinishObjective() :: s
+CallExtraction() :: s
+CallAirDrop() :: s
+ToggleDay() :: s
+AddDifficulty(name) :: s
+SetMemory(name, on) :: Sets one of the flags that quests wait for. :: s
+PlaySubtitle(name)
+SetDamageScale(who, scale) :: Scales the damage "zombies" or "players" take. :: s
+SetTimeScale(speed) -> boolean :: Sets the game speed, from 0.1 to 5. :: s
+SetGravity(amount) :: Sets the gravity players fall with. Use it with player_move. nil restores the game's own.
+SetAutoJump(on) :: Repeats the jump while the player holds the key.
+GetFog() -> number or nil
+SetFog(density, color) -> boolean :: Sets the fog. Leave out color to keep the current one.
+SetSun(intensity, color, angles) -> boolean :: Sets the sun. nil keeps the current value.
+GetSetting(name) -> number or nil :: Reads a setting from your mod.ini or from the engine.
+SetSetting(name, value) -> boolean
+Cheat(line) -> boolean :: Runs a cheat such as "noclip" or "give crowbar" in your own game.
+
+# Keeping and sharing
+SaveData(table) :: Saves one table per script, up to 1 MB.
+	local data = LoadData()
+	On("player_connect", function(e)
+	    local id = e.player.steamid
+	    data[id] = (data[id] or 0) + 1
+	    SaveData(data)
+	    e.player:Print(`Visit {data[id]}`)
+	end)
+LoadData() -> table :: Returns the saved table.
+ReadAsset(name) -> string or nil :: Reads a file from the mod's assets folder, up to 4 MB.
+require(name) -> any :: Returns what lib\name.luau returns. Each script that asks runs the file once, with its own globals.
+	-- lib\weapons.luau
+	return { "Rifle_MC15", "Melee_Sledge" }
+	-- server\game.luau
+	local weapons = require("weapons")
+SendToServer(text) -> boolean :: Sends up to 1000 letters from a client script to the server, which gets client_message. Returns false while the player has no character. :: c
+SendToAll(text) :: Sends text to the client scripts of every player. :: s
+Say(text) -> boolean :: Writes a line of chat as the player at this computer.
+Share(name, value) :: Leaves a short text for other mods. nil removes it. Names that start with all. also reach joined players.
+GetShared(name) -> string or nil
+AddNative(name, fn) :: Offers a function to other mods. fn(text) returns a text or nil. Start the name with your mod's id.
+	-- shop
+	AddNative("shop.money", function(id) return money[tonumber(id)] end)
+	-- another mod
+	local money = tonumber(CallNative("shop.money", player.id) or 0)
+CallNative(name, text) -> string or nil :: Calls a function another mod offers. Returns nil when no mod offers it.
+HasNative(name) -> boolean
+Forward(name, text) :: Tells every listening mod something.
+OnForward(name, fn) :: Calls fn(text) when a mod sends this forward.
+"source-maps.list" :: Native of Source Maps. Returns the maps that came with mods, one per line. :: s
+"source-maps.load" :: Native of Source Maps. Builds a map by name and returns "1" when it starts. :: s
+"source-maps.changed" :: Forward of Source Maps. The list of maps changed. :: s
+
+# Anything else in the game
+> Scripts can find, read, change and call the game's objects by the names the game uses. Accounts, sign-in, sessions, saves, voice, the console and files are off limits. On a server, client scripts can change lights, fog, effects, sounds and materials.
+FindActors(class) -> list :: Lists the actors of a class, such as "KDoorBase".
+FindActor(class) -> Entity or nil
+GetActorsNear(class, at, radius) -> list :: Lists actors, nearest first.
+FindComponents(class) -> list :: Lists the components of a class. The search is slow.
+FindClasses(text) -> list :: Finds class names that contain the text.
+SpawnActor(class, at, angles, scale) -> Entity or nil :: Spawns an actor by class, such as "BP_Name_C" or a "/Game/..." path.
+GetGameMode() -> Entity
+GetGameState() -> Entity
+GetSubsystem(class) -> Entity
+HookFunction(class, name, fn) -> id or nil :: Calls fn(call) before the game runs a function. call has .entity and .args. Return true to stop the function. Works on functions the game calls by name: events, blueprints and network calls.
+	HookFunction("KDoorBase", "OnRep_IsOpen", function(call)
+	    print(call.entity)
+	end)
+UnhookFunction(id)
+Entity:GetProperties() -> table :: Lists property names and types.
+Entity:GetFunctions() -> table
+Entity:Get(name) -> value :: Reads a property. Paths such as "Supplies.NormalSupplies" and "Slots[2]" work.
+Entity:Set(name, value) -> boolean :: Writes a property. A game function, where one exists, also triggers the game's own follow-up.
+Entity:Call(name, ...) -> value :: Calls a function of the entity. Returns a table for several results.
+Entity:CallNamed(name, args) -> value :: Calls a function with named arguments, as { Name = value }.
+Entity:Watch(name, fn) -> id :: Calls fn(now, old, entity) when a property changes.
+Entity:Has(name) -> boolean
+Entity:IsA(class) -> boolean
+Entity:Is(other) -> boolean
+Entity:IsValid() -> boolean
+Entity:GetClass() -> string
+Entity:GetName() -> string
+Entity:GetPath() -> string
+Entity:GetOwner() -> Entity or nil
+Entity:GetOuter() -> Entity or nil
+Entity:GetComponent(class) -> Entity or nil
+Entity:GetComponents(class) -> list
+Entity:AddComponent(class) -> Entity or nil
+Entity:GetOrigin() -> Vector
+Entity:SetOrigin(at) -> boolean
+Entity:GetAngles() -> Vector :: Returns pitch, yaw and roll.
+Entity:SetAngles(pitch, yaw, roll) -> boolean
+Entity:GetForward() -> Vector
+Entity:GetScale() -> Vector
+Entity:SetScale(scale)
+Entity:GetVelocity() -> Vector
+Entity:GetBounds() -> table
+Entity:SetVisible(on)
+Entity:SetSolid(on)
+Entity:SetPhysics(on)
+Entity:Push(velocity)
+Entity:AttachTo(other, socket, offset, angles) -> boolean
+Entity:Detach()
+Entity:SetGlow(on, color) -> boolean :: Highlights things players can pick up or use.
+Entity:SetMaterial(path, index)
+Entity:SetTint(parameter, color, index)
+Entity:SetText(text) :: Changes the text of a CreateText.
+Entity:SetLight(color, intensity) :: Changes a CreateLight.
+Entity:SetLifeSpan(seconds)
+Entity:Remove() -> boolean
+
+# Vectors, numbers and text
+Vector(x, y, z) -> Vector :: Makes a vector. + - * / and == work. Vectors are constant, so every change returns a new one.
+Vector:Length() -> number
+Vector:Length2D() -> number
+Vector:Distance(other) -> number
+Vector:Normalize() -> Vector
+Vector:Dot(other) -> number
+Vector:Cross(other) -> Vector
+Vector:Lerp(other, part) -> Vector
+Vector:ToAngles() -> Vector
+Vector:ToForward() -> Vector :: Turns angles into a direction.
+RandomInt(least, most) -> number
+RandomFloat(least, most) -> number
+Choose(list) -> any
+Clamp(n, least, most) -> number
+Remap(n, fromA, toA, fromB, toB) -> number :: Moves a number from one range to another.
+Approach(n, to, step) -> number :: Moves n towards to by at most step.
+AngleDifference(a, b) -> number :: Returns the difference in degrees, from -180 to 180.
+Trim(text) -> string
+ToJson(value) -> string
+FromJson(text) -> value
+Log(text) :: Writes a line to unchained.log.
+print(...) :: Works like Log.
+
+# C++ mods
+> A C++ mod does what scripts cannot. Put the DLL beside mod.ini and add Native=mod.dll; see sdk\unchained.h. C++ mods have full access to the PC, so players install each one by hand and allow it again after every change. Servers cannot send them. If a script function could cover your case, request it.
+</script>
+<script>
+const main = document.querySelector('main'), nav = document.querySelector('nav'), find = document.getElementById('find')
+const none = document.getElementById('none'), count = document.getElementById('count')
+const esc = s => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';')
+const code = s => s.replace(/(--.*$)|("(?:[^"\\\n]|\\.)*"|`[^`]*`)|\b(local|function|end|if|then|else|elseif|for|in|do|while|return|not|and|or|true|false|nil)\b|([&<>])|(^\s*;.*$|\s;\s.*$)/gm,
+    (m, c, q, k, x, i) => c || i ? `<span class="c">${esc(m)}</span>` : q ? `<span class="s">${esc(m)}</span>` : k ? `<span class="k">${m}</span>` : esc(m))
+const sections = [], entries = []
+let section, last
+for (const line of document.getElementById('api').textContent.split('\n')) {
+    if (line.startsWith('\t')) { if (last) last.example = (last.example ? last.example + '\n' : '') + line.slice(1); continue }
+    if (!line.trim()) continue
+    if (line.startsWith('# ')) { section = { name: line.slice(2).trim(), entries: [] }; sections.push(section); last = section; continue }
+    if (line.startsWith('> ')) { section.note = line.slice(2); last = section; continue }
+    let [sig, what = '', side = ''] = line.split(' :: ')
+    if (!side && /^[sc]$/.test(what)) [what, side] = ['', what]
+    const [call, result] = sig.split(' -> ')
+    last = { call, result, what, side, name: call.replace(/\(.*/, '').replace(/"/g, '') }
+    section.entries.push(last)
+    entries.push(last)
+}
+const ids = new Set()
+for (const s of sections) {
+    s.id = s.name.toLowerCase().replace(/[^a-z]+/g, '-')
+    const box = document.createElement('section')
+    let html = `<h2 id="${s.id}">${esc(s.name)}</h2>` + (s.note ? `<p class="note">${esc(s.note)}</p>` : '') + (s.example ? `<pre>${code(s.example)}</pre>` : '')
+    for (const e of s.entries) {
+        e.id = e.name.replace(/[^\w.-]+/g, '.')
+        while (ids.has(e.id)) e.id += '-'
+        ids.add(e.id)
+        const n = esc(e.name), rest = esc(e.call.replace(/"/g, '')).slice(n.length)
+        html += `<div class="entry" id="${e.id}">${e.side ? `<span class="side">${e.side === 's' ? 'Server' : 'Client'}</span>` : ''}<a class="sig" href="#${e.id}"><b>${n}</b>${rest}${e.result ? ` <i>→ ${esc(e.result)}</i>` : ''}</a>` +
+            (e.what ? `<div class="what">${esc(e.what)}</div>` : '') + (e.example ? `<pre>${code(e.example)}</pre>` : '') + '</div>'
+    }
+    box.innerHTML = html
+    main.append(box)
+    s.box = box
+    for (const e of s.entries) { e.box = document.getElementById(e.id); e.text = (e.call + ' ' + e.what + ' ' + s.name).toLowerCase() }
+    s.link = document.createElement('a')
+    s.link.href = '#' + s.id
+    s.link.textContent = s.name
+    nav.append(s.link)
+}
+let side = ''
+function filter() {
+    const words = find.value.toLowerCase().split(/\s+/).filter(Boolean)
+    let n = 0
+    for (const s of sections) {
+        let any = false
+        for (const e of s.entries) {
+            const on = (!side || !e.side || e.side === side) && words.every(w => e.text.includes(w))
+            e.box.hidden = !on
+            if (on) { any = true; n++ }
+        }
+        s.box.hidden = !any && (words.length > 0 || s.entries.length > 0)
+        s.link.hidden = s.box.hidden
+        for (const x of s.box.querySelectorAll(':scope > .note, :scope > pre')) x.hidden = words.length > 0
+    }
+    count.textContent = n + (n === 1 ? ' entry' : ' entries')
+    none.hidden = n > 0
+}
+find.addEventListener('input', () => { filter(); scrollTo(0, 0) })
+for (const b of document.querySelectorAll('[data-side]')) b.onclick = () => {
+    side = b.dataset.side
+    for (const o of document.querySelectorAll('[data-side]')) o.setAttribute('aria-pressed', o === b)
+    filter()
+}
+addEventListener('keydown', e => {
+    if (e.key === '/' && document.activeElement !== find) { e.preventDefault(); find.focus(); find.select() }
+    if (e.key === 'Escape' && document.activeElement === find) { find.value = ''; filter() }
+})
+addEventListener('hashchange', () => {
+    const at = document.getElementById(decodeURIComponent(location.hash.slice(1)))
+    if (at && at.closest('[hidden]')) { find.value = ''; side = ''; document.querySelector('[data-side=""]').click(); at.scrollIntoView() }
+})
+const seen = new IntersectionObserver(l => {
+    for (const x of l) if (x.isIntersecting) for (const s of sections) s.link.classList.toggle('on', s.box === x.target)
+}, { rootMargin: '-80px 0px -75% 0px' })
+for (const s of sections) seen.observe(s.box)
+filter()
+if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView()
+</script>
+</body>
+</html>

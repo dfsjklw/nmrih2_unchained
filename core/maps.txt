@@ -1,0 +1,12 @@
+# Name = /Game/Path. Updates keep your changes.
+Pottsville = /Game/Maps/Pottsville/Pottsville
+Power Plant = /Game/Maps/PowerPlant/PowerPlant
+Broadway = /Game/Maps/Broadway/NMO_Broadway_WP
+Bunker = /Game/Maps/Bunker/NMO_Bunker_WP
+Camp Blood = /Game/Maps/CampBlood/CampBlood_WP
+Chinatown = /Game/Maps/Chinatown/Chinatown_WP
+Flooded = /Game/Maps/Flooded/Flooded_WP
+Hospital = /Game/Maps/HospitalMap/NMO_Hospital_WP
+Lighthouse = /Game/Maps/Lighthouse/Lighthouse_WP
+Night of the Living Dead = /Game/Maps/NightoftheLivingDead/NightoftheLivingDead_WP
+Lewiston = /Game/Maps/Waldoboro/NMO_Waldoboro_WP
