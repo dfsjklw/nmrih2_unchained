@@ -1001,6 +1001,119 @@ On("client_message", f) Log(`off {Off("client_message", f)} {Off("client_message
         Check(clean, "no script errors");
         e.Unload();
     }
+    {  // the chain of objectives, on a map with three steps: Q_A, Q_B, Q_C
+        for (auto& f : fs::directory_iterator(dir))
+            if (f.path().extension() == ".luau") fs::remove(f);
+        const auto old = e.host.engine;
+        std::vector<std::string> did2;
+        std::map<std::string, std::string> state{{"Q_A", "InProgress"}, {"Q_B", "NotStarted"}, {"Q_C", "Success"}};
+        const auto text = [](const std::string& t) {
+            Value v;
+            v.kind = Value::Text;
+            v.s = t;
+            return v;
+        };
+        const auto of = [](Value::Kind k, double n) {
+            Value v;
+            v.kind = k;
+            v.n = n;
+            return v;
+        };
+        const auto list = [&](std::vector<double> ids) {
+            Value v;
+            v.kind = Value::List;
+            for (double i : ids) v.list.push_back(of(Value::Object, i));
+            return v;
+        };
+        const auto table = [](std::vector<std::pair<std::string, Value>> l) {
+            Value v;
+            v.kind = Value::Table;
+            for (auto& [k, x] : l) {
+                v.keys.push_back(k);
+                v.list.push_back(x);
+            }
+            return v;
+        };
+        const std::string steps[] = {"Q_A", "Q_B", "Q_C"};
+        int quests = 0, taps = 0;
+        std::map<std::string, int> tap;
+        // 1 manager, 2 its component, 3 main group, 11.. nodes, 21.. their quests, 50.. what we started, 90 its line
+        e.host.engine = [&](const std::string& what, int id, const std::string& name,
+                            const std::vector<Value>& a) -> Value {
+            if (what == "find") return list(name == "KQuestManager" ? std::vector<double>{1} : std::vector<double>{});
+            if (what == "hook") {
+                tap[a.empty() ? "" : a[0].s] = ++taps;
+                return of(Value::Int, taps);
+            }
+            if (what == "class") return text("x");
+            if (what == "isa") return of(Value::Bool, id == 40 && name == "KQuestScript_Objective");
+            if (what == "name") return text(id >= 21 && id <= 23 ? steps[id - 21] : "?");
+            if (what == "get") {
+                if (name == "GlobalQuestComponent") return of(Value::Object, 2);
+                if (name == "QuestAsset") return of(Value::Object, id + 10);
+                if (name == "SubScripts") return list({40});
+                if (name == "PostedObjectiveLogFiles") return list({90});
+                if (name == "Objective.DisplayedObjective") return text("Do it");
+                if (name == "CompletedQuests") return list({});
+                return {};
+            }
+            if (what == "call" && name == "GetMainQuest") return of(Value::Object, 3);
+            if (what == "call" && name == "GetAllQuestNodes") return list({11, 12, 13});
+            if (what == "call" && name == "GetQuestState")
+                return text(a[0].kind == Value::Object ? state[steps[int(a[0].n) - 21]] : "NotStarted");
+            did2.push_back(what + " " + std::to_string(id) + " " + name + (a.empty() ? "" : " " + a[0].s));
+            if (what == "dress")
+                for (auto& x : a[0].list) did2.back() += " " + x.s;
+            if (what == "hold") return of(Value::Int, 77);
+            if (what == "call" && name == "BP_StartQuest")
+                return table({{"bStarted", of(Value::Bool, 1)}, {"Quest", of(Value::Object, 50 + quests++)}});
+            return {};
+        };
+        put("a.luau", R"(On("step_end", function(e) Log(`ended {e.step} {e.value}`) end)
+local c = GetObjectiveChain()
+for _, s in c:GetSteps() do Log(`step {s.name} {s.title} {s.state}`) end
+Log(`late {c:InsertAfter("Q_C", { title = "x" })} {pcall(c.Skip, c, "Q_X")} {pcall(c.Add, c, {})}`)
+local one = c:InsertAfter("q_a", { title = "One", count = 2, start = function(s) Log("begun " .. s.title) s:SetCount(9) Log("count " .. s.count) end })
+local two = c:InsertAfter("Q_A", { title = "Two" })
+Log(`skip {c:Skip("Q_A")} {c:Skip("Q_B")} {c:Skip("Q_C")}`)
+AddCommand("x", function() Log(`over {one:Complete()} {one:Complete()}`) end)
+AddCommand("y", function() Log(`over {two:Fail()} {two.state}`) end))");
+        log.clear();
+        load();
+        const auto until = [&](double s) {
+            for (const double end = clock + s; clock < end; clock += 0.1) e.Tick();
+        };
+        const auto count = [&](const std::string& t) {
+            return std::count_if(did2.begin(), did2.end(), [&](auto& l) { return l.starts_with(t); });
+        };
+        Check(has(log, "step Q_A Do it active") && has(log, "step Q_B Do it waiting") && has(log, "step Q_C Do it done"),
+              "chain: lists the steps");
+        Check(has(log, "late nil false") && has(log, "skip true true false"), "chain: what is over stays over");
+        Check(count("call 2 FinishQuest") == 1, "chain: skips what runs");
+        Value node = of(Value::Object, 11);
+        Check(e.Called(tap["OnQuestFinished"], node, table({{"Result", text("Success")}})), "chain: holds the map");
+        until(0.5);
+        Check(has(log, "ended Q_A done") && has(log, "begun One") && has(log, "count 2"), "chain: then ours starts");
+        Check(count("dress") == 1 && has(did2, " One") && !has(did2, "letgo"), "chain: with our text, one at a time");
+        e.Command(1, "!x");
+        until(0.5);
+        Check(has(log, "over true false") && count("dress") == 2 && !has(did2, "letgo"), "chain: the second waits");
+        e.Command(1, "!y");
+        until(0.5);
+        Check(has(log, "over true failed") && count("letgo") == 1, "chain: the map goes on after the last");
+        Check(!e.Called(tap["OnQuestFinished"], node, table({{"Result", text("Success")}})), "chain: only once");
+        const auto finished = count("call 2 FinishQuest");
+        const std::string path = "/Game/Data/Quests/Q_B";
+        const Value started = table(
+            {{"Quest", table({{"AssetPath", table({{"AssetPath", table({{"PackageName", text(path)}})}})}})}});
+        e.Called(tap["OnQuestStarted_Internal"], of(Value::Object, 1), started);
+        e.Called(tap["OnQuestStarted_Internal"], of(Value::Object, 1), started);
+        Check(count("call 2 FinishQuest") == finished + 1, "chain: skips what starts later, once");
+        did2.clear();
+        e.Unload();
+        Check(count("unhook") == 2, "chain: a script that goes takes its hooks along");
+        e.host.engine = old;
+    }
     {  // A script can cause a reload while it runs.
         for (auto& f : fs::directory_iterator(dir))
             if (f.path().extension() == ".luau") fs::remove(f);

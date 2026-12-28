@@ -29,7 +29,7 @@ int main(int argc, char** argv) {
     for (auto* f : {"prelude", "library", "more"}) {
         const std::string s = Read(root + "/engine/scripting/" + f + ".inl");
         add(s, R"(\nfunction ((?:[A-Z]\w*:)?[A-Za-z]\w*)\()");
-        add(s, R"(\n    function ([A-Z]\w*)\()");
+        add(s, R"(\n    function ((?:[A-Z]\w*:)?[A-Z]\w*)\()");
         add(s, R"(\nfunction V\.([A-Z]\w*)\()", "Vector:");
         add(s, R"(\nfunction Zone\.__index:(\w+)\()", "Zone:");
         add(s, R"(\nfunction Everyone_:(\w+)\()", "Everyone:");

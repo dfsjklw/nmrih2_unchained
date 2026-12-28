@@ -669,7 +669,7 @@ function H.fire(name, id, text)
     end
     return r
 end
-for _, c in { Entity, Character, Zombie, Player, Item, Box, Door, Panel, Generator, Objective } do
+for _, c in { Entity, Character, Zombie, Player, Item, Box, Door, Panel, Generator, Objective, Chain, Step } do
     table.freeze(c)
 end
 return H

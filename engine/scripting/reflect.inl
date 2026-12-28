@@ -1115,6 +1115,61 @@ struct Tap {
 };
 
 static std::vector<Tap> g_taps;
+
+// a call the game made that some script wants to wait. goes through once everybody let go of it
+struct Held {
+    int id;
+    Keep on;
+    void* fn;
+    Value args;
+    std::vector<int> taps;
+};
+
+static std::vector<Held> g_held;
+static std::vector<std::pair<int, Keep>> g_quests;  // what scripts added, by tap
+static int g_nextHeld = 1;
+static bool g_through = false;
+
+static struct {
+    void *on, *fn;
+    const Value* args;
+} g_now;
+
+static void LetGo(int tap, int id) {  // no id: all of them
+    std::vector<Held> go;
+    for (size_t i = 0; i < g_held.size();) {
+        auto& h = g_held[i];
+        const bool had = (!id || h.id == id) && std::erase(h.taps, tap);
+        if (had && h.taps.empty()) {
+            go.push_back(std::move(h));
+            g_held.erase(g_held.begin() + ptrdiff_t(i));
+        } else
+            ++i;
+    }
+    for (auto& h : go)
+        if (void* o = h.on.get()) {
+            g_through = true;
+            Invoke(o, h.fn, {h.args}, true);
+            g_through = false;
+        }
+}
+
+static void Leave(int tap) {  // its script is gone, don't let the match hang on it
+    std::vector<Keep> left;
+    std::erase_if(g_quests, [&](auto& q) {
+        if (q.first == tap) left.push_back(q.second);
+        return q.first == tap;
+    });
+    for (auto& q : left)
+        if (void* o = q.get())
+            if (void* f = Function(o, "FinishQuest")) Invoke(o, f, {Text("Failed")}, false);
+    LetGo(tap, 0);
+}
+
+static void DropHeld() {
+    g_held.clear();
+    g_quests.clear();
+}
 static int g_nextTap = 1;
 static std::unordered_map<void*, void*> g_before;
 static DWORD g_thread;
@@ -1135,14 +1190,18 @@ static bool Tell(void* o, void* f, void* params) {
                 args.list.push_back(ReadAt(p, static_cast<char*>(params) + Place(p)));
             }
     const Value who = Thing(o);
+    const auto was = g_now;
+    g_now = {o, f, &args};
     ++g_busy;
     for (auto& t : hit) stop |= (t.side ? g_client : g_engine).Called(t.id, who, args);
     --g_busy;
+    g_now = was;
     return stop && Hosting();
 }
 
 static bool Tapped(void* o, void* f, void* params) {
     if (g_taps.empty() || !f || !o || GetCurrentThreadId() != g_thread) return false;
+    if (std::exchange(g_through, false)) return false;
     const uint64_t n = NameOf(f);
     for (auto& t : g_taps)
         if (t.fn == n) return Tell(o, f, params);
@@ -1369,6 +1428,37 @@ static Value Ask(int side, const std::string& op, int id, const std::string& nam
     if (op == "hook") return Listen(side, name, a.empty() ? "" : a[0].s);
     if (op == "unhook") {
         std::erase_if(g_taps, [&](Tap& t) { return t.id == id && t.side == side; });
+        if (!side) Leave(id);  // a reload has emptied the list by now, so don't ask it
+        return {};
+    }
+    if (op == "hold") {
+        if (!Hosting() || side || !g_now.on) return {};
+        for (auto& h : g_held)
+            if (h.on.get() == g_now.on && h.fn == g_now.fn) {
+                h.taps.push_back(id);
+                return Whole(h.id);
+            }
+        g_held.push_back({g_nextHeld++, Keep(g_now.on), g_now.fn, *g_now.args, {id}});
+        return Whole(g_held.back().id);
+    }
+    if (op == "dress") {  // the hud reads the text the moment a quest starts, so it has to be in there before
+        void* q = Hosting() && !side && !a.empty() ? Asset(name) : nullptr;
+        if (!q || !IsA(q, "Quest")) return {};
+        const Spot subs = Walk(q, "SubScripts");
+        if (!subs.prop) return Bad(subs.wrong);
+        const auto& l = *reinterpret_cast<Array<void*>*>(subs.at);
+        for (int i = 0; i < l.num; ++i)
+            if (IsA(l.data[i], "KQuestScript_Objective")) {
+                const Spot s = Walk(l.data[i], "Objective");
+                const std::string e = s.prop ? WriteAt(s.prop, s.at, a[0]) : s.wrong;
+                return e.empty() ? Yes(true) : Bad(e);
+            }
+        return {};
+    }
+    if (op == "letgo") {
+        if (!Hosting() || side) return {};
+        if (g_busy) return later();
+        LetGo(id, a.empty() ? -1 : int(a[0].n));
         return {};
     }
     if (op == "power") {
@@ -1397,6 +1487,12 @@ static Value Ask(int side, const std::string& op, int id, const std::string& nam
     if (!o) return {};
     void* cls = At<void*>(o, off::ObjectClass);
     if (Closed(cls) || Template(o)) return Bad(Known(NameOf(cls)) + " is off limits");
+    if (op == "mine") {
+        if (!Hosting() || side || a.empty() || !IsA(o, "Quest")) return {};
+        std::erase_if(g_quests, [&](auto& q) { return q.second.get() == o; });
+        if (a[0].n > 0) g_quests.push_back({int(a[0].n), Keep(o)});
+        return {};
+    }
     if (op == "class") return Text(Known(NameOf(cls)));
     if (op == "name") return Text(Known(NameOf(o)));
     if (op == "path") return Text(Path(o));
@@ -1458,7 +1554,8 @@ static Value Ask(int side, const std::string& op, int id, const std::string& nam
         void* f = Function(o, name.c_str());
         if (!f || ClosedMember(NameOf(f))) return Bad(Known(NameOf(cls)) + " has no function " + name);
         const uint32_t flags = At<uint32_t>(f, 0xb0);
-        if (flags & kStatic || !(flags & (kCallable | kEvent | 0x200))) return Bad(name + " cannot be called");
+        if (flags & kStatic || (!(flags & (kCallable | kEvent | 0x200)) && !(Hosting() && name.starts_with("OnRep_"))))
+            return Bad(name + " cannot be called");
         const bool pure = Pure(f);
         if (!pure && !Living(o)) return Bad(Known(NameOf(cls)) + " is shared by the whole game and can only be read");
         if (!pure && !Hosting() && (flags & kServer || !Cosmetic(o, name)))

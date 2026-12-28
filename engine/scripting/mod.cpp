@@ -475,6 +475,7 @@ bool Event(int event, intptr_t arg) {
     switch (event) {
         case UC_LEVEL:
             DropMenu();
+            reflect::DropHeld();
             g_engine.Unload();
             g_client.Unload();
             g_stale = true;

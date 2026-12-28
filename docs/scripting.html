@@ -126,6 +126,8 @@ Off(name, fn) -> boolean :: Stops calling fn for that event.
 "power" :: The power panel e.entity went on or off. Has e.value and e.old.
 "objective_active" :: The objective e.entity started or stopped. Has e.value and e.old.
 "objective_complete" :: The players finished the objective e.entity. Has e.value and e.old.
+"step_start" :: The step e.step of the objective chain started. :: s
+"step_end" :: The step e.step ended. e.value is done or failed. :: s
 "match_state" :: The match moved to the state e.value.
 "map_start" :: The server's scripts started on the map e.text. :: s
 "client_message" :: A client script of e.player sent e.text. Players can forge it, so check the content. :: s
@@ -466,6 +468,33 @@ Objective:IsComplete() -> boolean
 Objective:Start() :: s
 Objective:Complete() :: s
 Objective:Stop() :: s
+
+# Objective chain
+> The objectives a map walks the players through. Works from the server alone, players need nothing installed. A step the players never did leaves its doors shut and its items where they were, so test your map after a skip.
+GetObjectiveChain() -> Chain or nil :: s
+	local chain = GetObjectiveChain()
+	chain:Skip("Q_Broadway_HelicopterCrash")
+	chain:InsertAfter("Q_Broadway_Start", {
+	    title = "Kill shamblers",
+	    count = 10,
+	    start = function(step)
+	        On("zombie_death", function()
+	            step:SetCount(step.count + 1)
+	            if step.count == step.max then
+	                step:Complete()
+	            end
+	        end)
+	    end,
+	})
+Chain:GetSteps() -> list :: Lists the steps of the map in no particular order. Each has .name, .group, .title and .state: waiting, active, done or failed. Maps pick some at random, so not all of them come up. :: s
+Chain:Skip(name) -> boolean :: Finishes a step now, or as soon as it starts. :: s
+Chain:InsertAfter(name, objective) -> Step or nil :: Shows an objective when that step ends. The map waits until it is over. Returns nil if the step has already ended. Takes title, count and start, a function that runs when the objective shows up. :: s
+Chain:Add(objective) -> Step :: Shows an objective now, beside the map's own. No more than 16 at once. :: s
+step.title, step.count, step.max, step.state :: Set the title before the objective shows up. It cannot change later.
+Step:IsActive() -> boolean
+Step:SetCount(count) :: Changes the number on the HUD. Reaching the last one does not complete the objective. :: s
+Step:Complete() -> boolean :: s
+Step:Fail() -> boolean :: Ends the objective and crosses it out. The map goes on. :: s
 
 # Match and server
 GetMap() -> string

@@ -784,7 +784,319 @@ function SetSun(intensity, color, angles)
     end
     return #l > 0
 end
+)lua"
+R"lua(
+-- ---- the chain of objectives ----
+local Chain = class(nil, function()
+    return "objective chain"
+end)
+local Step = class(nil, function(s)
+    return s.title
+end)
+local listen
+do
+    -- leftovers of a map that never shipped: an objective line and nothing else.
+    local folder, spare = "/Game/Maps/HospitalMap/TestmapQuest/", {}
+    for _, n in { "Q_EntranceWing_Enter", "Q_EntranceWing_01", "Q_ClueWing_02", "Q_ClueWing_03", "Q_LockdownWing_02", "Q_LockdownWing_03", "Q_Ward01_ClueYellow", "Q_Ward02_ClueYellow", "Q_Ward03_ClueYellow", "Q_YellowWing_RoomScanner_01", "Q_YellowWing_Interact_RoomScanner_01", "Q_YellowWing_Interact_RoomScanner_02", "Q_YellowWing_Interact_RoomScanner_03", "Q_YellowWing_CollectInteract_RoomScanner_01", "Q_YellowWing_CollectInteract_RoomScanner_02", "Q_YellowWing_CollectInteract_RoomScanner_03" } do
+        spare[n] = folder .. n .. "." .. n
+    end
+    local words = { NotStarted = "waiting", InProgress = "active", Success = "done", Failed = "failed" }
+    local skips, after, taps = {}, {}, {}
+    local function base(path)
+        return string.match(path or "", "([^%./]+)$") or ""
+    end
+    local function quests()
+        local m = FindActor("KQuestManager")
+        return m and m:Get("GlobalQuestComponent"), m
+    end
+    local function lines(quest)
+        local l = {}
+        for _, s in quest:Get("SubScripts") or {} do
+            if s:IsA("KQuestScript_Objective") then
+                for _, f in s:Get("PostedObjectiveLogFiles") or {} do
+                    table.insert(l, f)
+                end
+            end
+        end
+        return l
+    end
+    -- every step of the map with its asset, also those in groups that did not start yet
+    local function walk(fn)
+        local all, m = quests()
+        local root = all and m:Call("GetMainQuest")
+        local function into(group, deep)
+            for _, n in group:Call("GetAllQuestNodes") or {} do
+                local a = n:Get("QuestAsset")
+                if a then
+                    fn(a, group, all)
+                    if deep < 8 and a:IsA("QuestGroup") then
+                        into(a, deep + 1)
+                    end
+                end
+            end
+        end
+        if root then
+            into(root, 0)
+        end
+    end
+    local function find(name)
+        local hit, all
+        name = string.lower(tostring(name))
+        walk(function(a, _, c)
+            if string.lower(a:GetName()) == name then
+                hit, all = a, c
+            end
+        end)
+        if not hit then
+            error("no step called " .. name, 0)
+        end
+        return hit, all, words[all:Call("GetQuestState", hit)] or "waiting"
+    end
 
+    local function forget(path)
+        local all = quests()
+        local l = {}
+        for _, q in all and all:Get("CompletedQuests") or {} do
+            if base(q.Quest) ~= base(path) then
+                table.insert(l, q)
+            end
+        end
+        if all then
+            all:Set("CompletedQuests", l)
+        end
+    end
+    local function letgo(wait)
+        if wait then
+            engine("letgo", taps.finish, "", wait)
+        end
+    end
+    -- the line can turn up a bit after its quest
+    local function show(s)
+        if s.state ~= "active" or s.max < 2 or not s._quest:IsValid() then
+            return
+        end
+        local l = lines(s._quest)[1]
+        if not l then
+            After(0.1, function()
+                show(s)
+            end)
+            return
+        end
+        l:Set("TrackingMaximum", s.max)
+        l:Set("TrackingCount", s.count)
+        l:Call("OnRep_TrackingCount")
+    end
+    local begin
+    local function finish(s, how)
+        if s.state == "done" or s.state == "failed" then
+            return false
+        end
+        local quest = s._quest
+        s.state = if how == "Success" then "done" else "failed"
+        if quest and quest:IsValid() then
+            engine("mine", quest.id, "", 0)
+            quest:Call("FinishQuest", how)
+        end
+        s._quest = nil
+        if s._over then
+            s._over()
+        end
+        return true
+    end
+    function begin(s)
+        if s.state ~= "waiting" then
+            return
+        end
+        local all = quests()
+        local fresh, used = {}, {}
+        for _, path in if all then spare else {} do
+            local state = all:Call("GetQuestState", path)
+            if state ~= "InProgress" then
+                table.insert(if state == "NotStarted" then fresh else used, path)
+            end
+        end
+        for _, path in used do
+            table.insert(fresh, path)
+        end
+        for _, path in fresh do
+            forget(path)
+            engine("dress", 0, path, {
+                DisplayedObjective = s.title,
+                bIsOptionalObjective = false,
+                ProgressionType = if s.max > 1 then "AbsoluteValues" else "SingleCompletion",
+                bUseExistingRegisteredMemoryAmount = false,
+                bManualEdit_MaxCount = true,
+                Tracking_MaxCount = s.max,
+            })
+            local r = all:Call("BP_StartQuest", path)
+            local quest = r and r.bStarted and r.Quest
+            if not quest then
+                continue
+            end
+            s.state, s._quest = "active", quest
+            engine("mine", quest.id, "", taps.finish)
+            show(s)
+            if s._start then
+                run(s._start, s)
+            end
+            return
+        end
+        fault("no room for another objective")
+        finish(s, "Failed")
+    end
+    local function make(o)
+        if type(o) ~= "table" or type(o.title) ~= "string" then
+            error("an objective needs a title", 0)
+        end
+        if o.start ~= nil then
+            need(o.start, "start")
+        end
+        local s = new(Step, 0)
+        s.title, s.max, s.count = o.title, math.max(1, tonumber(o.count) or 1), 0
+        s.state, s._start = "waiting", o.start
+        return s
+    end
+
+    -- the ones that wait for this step, one by one. the game goes on after the last
+    local function queue(l, wait)
+        local s = table.remove(l, 1)
+        while s and s.state ~= "waiting" do
+            s = table.remove(l, 1)
+        end
+        if not s then
+            letgo(wait)
+            return
+        end
+        s._over = function()
+            s._over = nil
+            After(0, function()
+                queue(l, wait)
+            end)
+        end
+        begin(s)
+    end
+    local function watchEnd()
+        taps.finish = taps.finish
+            or HookFunction("QGNode_QuestBase", "OnQuestFinished", function(c)
+                local a = c.entity:Get("QuestAsset")
+                local name = if a then a:GetName() else ""
+                if hooks.step_end then
+                    tell("step_end", { name = "step_end", step = name, value = words[c.args.Result] or "failed" })
+                end
+                local l = after[string.lower(name)]
+                if not l then
+                    return
+                end
+                after[string.lower(name)] = nil
+                local wait = engine("hold", taps.finish, "")
+                After(0, function()
+                    queue(l, wait)
+                end)
+                return wait ~= nil
+            end)
+    end
+    local function watchStart()
+        taps.start = taps.start
+            or HookFunction("QuestManager", "OnQuestStarted_Internal", function(c)
+                local path = c.args.Quest.AssetPath.AssetPath.PackageName
+                local name = base(path)
+                if spare[name] then
+                    return
+                end
+                if skips[string.lower(name)] then
+                    skips[string.lower(name)] = nil
+                    local all = quests()
+                    all:Call("FinishQuest", path, "Success")
+                end
+                if hooks.step_start then
+                    tell("step_start", { name = "step_start", step = name })
+                end
+            end)
+    end
+    function listen(name)
+        if name == "step_start" then
+            watchStart()
+        elseif name == "step_end" then
+            watchEnd()
+        end
+    end
+
+    function Step:IsActive()
+        return self.state == "active"
+    end
+    function Step:SetCount(n)
+        self.count = Clamp(math.floor(n), 0, self.max)
+        show(self)
+    end
+    function Step:Complete()
+        return finish(self, "Success")
+    end
+    function Step:Fail()
+        return finish(self, "Failed")
+    end
+
+    function Chain:GetSteps()
+        local l = {}
+        walk(function(a, group, all)
+            if a:IsA("QuestGroup") then
+                return
+            end
+            local title = ""
+            for _, s in a:Get("SubScripts") or {} do
+                if s:IsA("KQuestScript_Objective") then
+                    title = s:Get("Objective.DisplayedObjective") or ""
+                end
+            end
+            table.insert(l, {
+                name = a:GetName(),
+                group = group:GetName(),
+                title = title,
+                state = words[all:Call("GetQuestState", a)] or "waiting",
+            })
+        end)
+        return l
+    end
+    function Chain:Skip(name)
+        local a, all, state = find(name)
+        if state == "active" then
+            all:Call("FinishQuest", a, "Success")
+        elseif state == "waiting" then
+            skips[string.lower(a:GetName())] = true
+            watchStart()
+        else
+            return false
+        end
+        return true
+    end
+    function Chain:Add(o)
+        local s = make(o)
+        watchEnd()
+        After(0, function()
+            begin(s)
+        end)
+        return s
+    end
+    function Chain:InsertAfter(name, o)
+        local s = make(o)
+        local a, _, state = find(name)
+        if state == "done" or state == "failed" then
+            return nil
+        end
+        watchEnd()
+        local key = string.lower(a:GetName())
+        after[key] = after[key] or {}
+        table.insert(after[key], s)
+        return s
+    end
+end
+function GetObjectiveChain()
+    if not N.kick then
+        error("GetObjectiveChain: only for server scripts", 0)
+    end
+    return if FindActor("KQuestManager") then new(Chain, 0) else nil
+end
+)lua"
+R"lua(
 -- ---- more events, worked out from what changes; only looked at while a script listens ----
 local watching = {}
 local states = {
@@ -925,5 +1237,6 @@ function On(name, fn)
     table.insert(hooks[name], fn)
     N.want(name)
     watch(name)
+    listen(name)
 end
 )lua"
