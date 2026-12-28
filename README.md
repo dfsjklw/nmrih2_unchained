@@ -121,6 +121,8 @@ Game updates will break this until the addresses in `sdk\game.h` are updated. Un
 
 There's a copy on [Radicle](https://radicle.network/nodes/iris.radicle.network/rad:z24B6kFfwVin755Jg2WNisHREcqUK): `rad clone rad:z24B6kFfwVin755Jg2WNisHREcqUK`. The mods are not on there.
 
+There's also a mirror on [GitFlic](https://gitflic.ru/project/dysphie/nmrih2_unchained), releases included. [The mods](https://gitflic.ru/user/dysphie) are on there too.
+
 Fork it, along with the mod repositories in `.gitmodules`. There's no server to keep running, so the only reccuring job is game updates:
 
 1. Install Python and run `pip install numpy`
