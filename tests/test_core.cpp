@@ -1,4 +1,4 @@
-// Runs the real core and mod DLLs against a fake game image and window: loading, live toggling, settings, menu keys.
+// the real dlls against a fake game
 #define UNCHAINED_TEST
 #include "../core/core.cpp"
 #include "../engine/bridge.h"
@@ -40,7 +40,7 @@ namespace fake {
 static int clicked;
 
 static void Clicked(void*) { ++clicked; }
-}  // namespace fake
+}
 
 static int g_origCalc, g_keysSeen, g_hosted;
 
@@ -59,7 +59,6 @@ static void* FakeName(uint64_t* n, const char* url, int) {
     return n;
 }
 
-// A pretend engine for custom models: one body with the real skeleton's rest pose, and counters.
 #include "../engine/models/rig.h"
 #include "../plugins/all-runners/src/kinds.h"
 
@@ -153,7 +152,6 @@ static bool Teleport(void*, const Vec3* at, const Vec3*, bool, bool) {
 
 static void SetView(void*, void* a, float, uint8_t, float, bool) { view = a; }
 
-// For source maps: textures with real storage, and counters.
 static char tex[0x400], platform[0x40];
 static void* mips[1];
 static char* mip0[1];
@@ -297,7 +295,6 @@ static void Lit(void* l) {
 
 static void Channels(void*, bool a, bool b, bool c) { channelled += a && b && !c; }
 
-// Playing with others: a game mode, a remote player and Steam, all pretended.
 static std::wstring toldText, preError;
 static int told, preCalls, posts, logouts, kicks, chatSent, steamEnded, returned;
 static char remote[0x1000], remoteChar[0x2000], remoteRoot[0x1000], chatHost[0x200], chatRemote[0x200];
@@ -380,9 +377,8 @@ static bool TeleportReal(void* who, const Vec3* at, const Vec3* rot, bool, bool)
     finite &= std::isfinite(rot->y);
     return true;
 }
-}  // namespace fake
+}
 
-// The game's own menu: widgets with a name, a class and an owner, in the list of live objects.
 namespace menu {
 static char pool[96][0x700], items[96 * 0x18];
 static char* chunks[1]{items};
@@ -395,7 +391,7 @@ static uint8_t level;
 struct Level {
     void* v = vt;
     std::wstring path;
-};  // a map as the game describes it
+};
 
 static void* Find(void*, uint64_t name) {
     static uint64_t kept[64];
@@ -433,7 +429,7 @@ static char* Add(uint64_t name, const char* cls, void* outer) {
     At<int>(g_fakeBase, off::ObjectCount) = used;
     return o;
 }
-}  // namespace menu
+}
 
 static void FakeOpen(void*, uint64_t, bool, void*) { ++g_hosted; }
 
@@ -442,7 +438,7 @@ static LRESULT CALLBACK GameProc(HWND w, UINT m, WPARAM a, LPARAM b) {
     return DefWindowProcW(w, m, a, b);
 }
 
-// The image only reserves memory; we commit pages where the fake game needs them.
+// the image only reserves memory, so commit pages where the fake game needs them
 static void* Page(uint32_t rva) {
     VirtualAlloc(g_fakeBase + rva, 16, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     return g_fakeBase + rva;
@@ -468,8 +464,8 @@ int wmain(int argc, wchar_t** argv) {
         return 0;
     });
     const int part =
-        argc > 2 ? _wtoi(argv[2]) : 0;  // 1 and 2 can run at the same time, in folders of their own; 0 is everything
-    g_root = argv[1];                   // prepared by build.bat: a throwaway Unchained folder holding both mods
+        argc > 2 ? _wtoi(argv[2]) : 0;  // 1 and 2 can run at the same time, in folders of their own. 0 is everything
+    g_root = argv[1];                   // prepared by build.bat: a throwaway Unchained folder
     WritePrivateProfileStringW(L"Mods", L"source-movement", L"1", MainIni().c_str());
     WritePrivateProfileStringW(L"Mods", L"showcase-arena", L"0", MainIni().c_str());
     WritePrivateProfileStringW(L"Mods", L"map-vote", L"1", MainIni().c_str());
@@ -478,7 +474,7 @@ int wmain(int argc, wchar_t** argv) {
         WritePrivateProfileStringW(L"Native", id, addon::Hash(g_root + L"\\mods\\" + id + L"\\mod.dll").c_str(),
                                    MainIni().c_str());
     WritePrivateProfileStringW(L"LocalServer", L"Map", L"/Game/Maps/Test", MainIni().c_str());
-    {  // a camera behind the model, for the test only
+    {
         const std::wstring miku = g_root + L"\\mods\\hatsune-miku\\";
         std::ofstream(miku + L"mod.ini", std::ios::app) << "\n[Setting.Behind]\nLabel=Behind\nType=bool\nDefault=0\n";
         std::ofstream(miku + L"client\\behind.luau")
@@ -592,7 +588,7 @@ int wmain(int argc, wchar_t** argv) {
     wc.hInstance = GetModuleHandleW(nullptr);
     RegisterClassW(&wc);
     HWND w = CreateWindowExW(WS_EX_NOACTIVATE, wc.lpszClassName, L"", WS_POPUP, 0, 0, 1600, 900, nullptr, nullptr,
-                             wc.hInstance, nullptr);  // stays hidden
+                             wc.hInstance, nullptr);
 
     const auto &h = off::HintConstruct, &c = off::ControlledCharacterMove;
     Check(
@@ -601,14 +597,14 @@ int wmain(int argc, wchar_t** argv) {
             HookSlot(off::SendChat.vtable, off::SendChat.offset, off::SendChat.expected, (void*)hkSend, (void**)&oSend),
         "core hooks install");
     Check(!HookSlot(c.vtable, c.offset + 8, 0x1234, (void*)hkMove, (void**)&oMove), "unexpected game code is refused");
-    {  // The official account stays out of it.
+    {
         const std::wstring own = L"https://v22-characters.prod.nmrih2.tbsgameservices.io",
                            pf = L"https://C0F32.playfabapi.com";
         SlotAt(off::SetRequestUrl);
         static std::wstring sent;
         Stub(off::SetRequestUrl.expected, (void*)+[](void*, const FString* u) { sent = FromF(u); });
         Check(guard::Install(), "account guard installs");
-        {  // This program stands in for the game: what it starts goes through the same table.
+        {  // this program stands in for the game: what it starts goes through the same table
             char* const self = reinterpret_cast<char*>(GetModuleHandleW(nullptr));
             Check(crashes::Keep(self), "the crash reporter can be stopped");
             auto start = [](const wchar_t* app, std::wstring cmd) {
@@ -681,7 +677,7 @@ int wmain(int argc, wchar_t** argv) {
                   ask(pf + L"/Client/LoginWithSteam").starts_with(L"http://127.0.0.1:") &&
                   ask(L"wss://a.playfabapi.com/x") == L"http://127.0.0.1:9/",
               "with one they are answered here");
-        {  // a mod may answer in our place, as long as nobody asked
+        {
             static int me, someone;
             const auto answer = [](const char* call, const char* question) -> const char* {
                 static std::string t;
@@ -706,7 +702,6 @@ int wmain(int argc, wchar_t** argv) {
             Check(GetTickCount64() - from >= 250 && guard::g_asked, "the first question waits for the mods");
             Check(!guard::Keep(&me, answer), "after it, nobody else can");
         }
-        // We notice deleted game objects without touching them.
         static char items[2 * 0x18];
         static char* chunk[1]{items};
         char* page = static_cast<char*>(VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
@@ -746,7 +741,6 @@ int wmain(int argc, wchar_t** argv) {
     Check(!arena->loaded, "disabled mod's code is not loaded");
     Check(move->settings.size() >= 10, "settings are read from mod.ini");
 
-    // Walk one tick from standstill, wishing along X.
     static char comp[0x2000], owner[0x2000];
     At<void*>(comp, 0) = g_fakeBase + off::MoveVt;
     At<void*>(comp, off::CharacterOwner) = owner;
@@ -764,7 +758,7 @@ int wmain(int argc, wchar_t** argv) {
         return At<Vec3>(comp, off::Velocity).x;
     };
     At<void*>(owner, off::PawnController) = fake::pc;
-    {  // A dead player's body that got up: the game's AI moves it, with the movement of players.
+    {  // a dead player's body that got up: the ai moves it, with the movement of players
         static char body[0x2000], move2[0x2000], brain[0x400], kind[0x80], base[0x80];
         At<void*>(kind, off::StructSuper) = base;
         At<void*>(brain, off::ObjectClass) = kind;
@@ -859,7 +853,6 @@ int wmain(int argc, wchar_t** argv) {
     g_world = match;
     Check(g_hosted == 1 && g_url == "/Game/Maps/Test?listen?DifficultyOverride=1", "F9 opens the last map");
 
-    // Map vote, through the game's chat and the console.
     auto chat = [&](const wchar_t* t) {
         struct {
             const wchar_t* d;
@@ -892,7 +885,6 @@ int wmain(int argc, wchar_t** argv) {
     bridge::runConsole(L"rtv");
     Check(key('9') && key('0') && !key('0'), "the console starts a vote, 0 declines it");
     if (part != 2) {
-        // Custom models: third person, body swap, and everything put back afterwards.
         Mod* model = find(L"hatsune-miku");
         Check(model && model->loaded && !model->native, "Miku is a script");
         if (model && GetFileAttributesW((model->dir + L"\\models\\Hatsune Miku\\miku_v2.pmd").c_str()) !=
@@ -960,7 +952,7 @@ int wmain(int argc, wchar_t** argv) {
                 At<void*>(extra, 0) = At<void*>(body, 0);
                 At<void*>(extra, off::ObjectClass) = At<void*>(body, off::ObjectClass);
                 At<uint8_t>(extra, off::FirstPersonType) = 1;
-                // Lights and sounds hang there too. They are smaller, and memory may end right behind them.
+                // lights and sounds hang there too. they are smaller, and memory may end right behind them
                 static char plain[0x400];
                 At<int>(plain, off::ClassDepth) = -1;
                 char* const page = static_cast<char*>(VirtualAlloc(nullptr, 0x2000, MEM_RESERVE, PAGE_NOACCESS));
@@ -990,7 +982,7 @@ int wmain(int argc, wchar_t** argv) {
             Check(At<uint8_t>(extra, off::OwnerSeeFlags) == 0xdd, "a body part that is gone is never touched");
             At<void*>(owner, off::RootComponent) = nullptr;
         }
-        {  // All Runners: the game's table, with four kinds.
+        {
             using namespace kinds;
             const char* const names[] = {"Runner_Any", "Runner_Adult_Prime", "Walker_Any", "Walker_Adult_Prime"};
             const auto name = [&](const char* s) {
@@ -1037,7 +1029,7 @@ int wmain(int argc, wchar_t** argv) {
                 Check(!levels->enabled && g_ui.s.modStatus.empty(), "or not");
             }
         }
-        // Source maps: a real NMRiH 1 map from an installed copy, built into the pretend engine and played.
+        // a real nmrih 1 map from an installed copy
         Mod* maps = find(L"source-maps");
         Check(maps != nullptr, "source maps mod is found");
         if (maps) {
@@ -1159,7 +1151,7 @@ int wmain(int argc, wchar_t** argv) {
                 Check(destroyed > 300 && camAt.z < 1000, "!bsp off removes it and returns the player");
             } else
                 printf("     NMRiH 1 is not installed or did not load in time; map test skipped\n");
-            {  // the maps of other mods, for a vote
+            {
                 namespace fs = std::filesystem;
                 const fs::path d = fs::path(g_root) / L"mods" / L"m-pack";
                 fs::create_directories(d / L"maps");
@@ -1189,7 +1181,6 @@ int wmain(int argc, wchar_t** argv) {
             At<void*>(owner, 0) = oldVt;
             At<void*>(owner, off::RootComponent) = nullptr;
         }
-        // Console: typed through the window like a player would.
         Mod* cons = find(L"cheats");
         Check(cons != nullptr, "cheats mod is found");
         if (cons) {
@@ -1352,7 +1343,7 @@ int wmain(int argc, wchar_t** argv) {
         fflush(stdout);
         TerminateProcess(GetCurrentProcess(), g_fail != 0);
     }
-    {  // ---- playing with others: a real connection to our own server, then to somebody else's ----
+    {
         using namespace fake;
         auto f = [](const wchar_t* t) {
             return FString{const_cast<wchar_t*>(t), int(wcslen(t)) + 1, int(wcslen(t)) + 1};
@@ -1573,7 +1564,6 @@ int wmain(int argc, wchar_t** argv) {
         Check(!g_host.running && pre(L"") == L"This game is private", "stop");
         DeleteFileW((g_root + L"\\bans.txt").c_str());
         gone();
-        // Somebody else's server, on another port.
         net::Server other;
         net::Info theirs;
         theirs.name = "Theirs";
@@ -1969,7 +1959,7 @@ int wmain(int argc, wchar_t** argv) {
         Click(ui::Leave);
         Check(returned == 1 && !g_session.on, "leave");
         SetEnabled(*find(L"hatsune-miku"), true);
-        {  // A server with mods we lack, and another make of one we have.
+        {  // mods we lack, and another make of one we have
             namespace fs = std::filesystem;
             const fs::path theirDir = fs::path(g_root) / L"far";
             std::error_code ec;
@@ -2088,7 +2078,7 @@ int wmain(int argc, wchar_t** argv) {
             g_ui.s.server = 0;
             UpdateState();
         }
-        {  // Servers listed by Steam come and go around the ones we know.
+        {
             auto& v = g_ui.known;
             const size_t had = v.size();
             const int mine2 = g_ui.s.server;
@@ -2142,7 +2132,7 @@ int wmain(int argc, wchar_t** argv) {
         Check(finite, "all values make sense");
     }
 
-    {  // Adding and removing mods. Windows' own tar makes the zips.
+    {  // windows' own tar makes the zips
         namespace fs = std::filesystem;
         const fs::path dl = fs::path(g_root) / L"downloads";
         fs::remove_all(dl);
@@ -2236,7 +2226,7 @@ int wmain(int argc, wchar_t** argv) {
             Click(ui::Yes);
             Check(mine() == g_mods.end() && !fs::exists(fs::path(g_root) / L"mods" / L"my-mod"), "removed");
         }
-        {  // Copied into the folder by hand while the game runs.
+        {
             const fs::path mods = fs::path(g_root) / L"mods", away = dl / L"linked";
             const auto count = g_mods.size();
             NoticeMods();
@@ -2281,7 +2271,7 @@ int wmain(int argc, wchar_t** argv) {
             fs::remove_all(mods / L"by-hand");
             for (auto* x : {L"by-hand", L"linked"}) WritePrivateProfileStringW(L"Mods", x, nullptr, MainIni().c_str());
         }
-        {  // Paks: by hand and with permission, like a DLL.
+        {
             const fs::path from = dl / L"m" / L"Pak", at = fs::path(g_root) / L"mods" / L"pak-mod";
             fs::create_directories(from / L"paks");
             write(from / L"mod.ini", "[Mod]\nId=pak-mod\nName=Pak mod\nVersion=1\nSide=both\n");
@@ -2368,7 +2358,7 @@ int wmain(int argc, wchar_t** argv) {
             fs::remove_all(at);
             for (auto* s : {L"Mods", L"Native"}) WritePrivateProfileStringW(s, L"pak-mod", nullptr, MainIni().c_str());
         }
-        {  // A core mod: the player installs it by hand and allows that exact file.
+        {
             const auto real = fs::path(g_root) / L"mods" / L"source-maps" / L"mod.dll";
             const std::string nat =
                 std::regex_replace(ini, std::regex("Version=1"), "Version=1\nSide=both\nNative=mod.dll");
@@ -2432,7 +2422,7 @@ int wmain(int argc, wchar_t** argv) {
             g_mods.erase(cell);
             WritePrivateProfileStringW(L"Native", L"my-mod", nullptr, MainIni().c_str());
         }
-        {  // What mods need and which mods exclude each other.
+        {
             Check(needs::Compare(L"1.10", L"1.9") > 0 && !needs::Compare(L"1.0", L"1") &&
                       needs::Compare(L"0.9.9", L"1") < 0 && needs::GoodVersion(L"1.2.3") &&
                       !needs::GoodVersion(L"1.x") && !needs::GoodVersion(L""),
@@ -2485,7 +2475,7 @@ int wmain(int argc, wchar_t** argv) {
                 Check(at(L"z-lib") < at(L"m-mid") && at(L"m-mid") < at(L"a-app") && at(L"a-app") < int(order.size()),
                       "and loads first");
             }
-            {  // Dragging changes the loading order.
+            {
                 const auto place = [&](Mod* m) { return rowOf(m) - ui::ModCheck; };
                 const auto saved = [](const wchar_t* id) { return Num(Ini(MainIni(), L"Order", id), 0); };
                 SortMods();
@@ -2583,7 +2573,7 @@ int wmain(int argc, wchar_t** argv) {
         Check(Difficulty() == 2, "difficulty");
         for (int i = 0; i < 4; ++i) Click(ui::HostDifficulty);
         Check(Difficulty() == 1, "all five and around");
-        {  // DEPLOY, with what the game's own pickers say
+        {
             const std::wstring was = Ini(MainIni(), L"LocalServer", L"Map", kDefaultMap);
             const auto known = g_ui.maps;
             const auto state = g_ui.s;
@@ -2605,7 +2595,7 @@ int wmain(int argc, wchar_t** argv) {
             g_ui.s.map = 0;
             native::ChooseLast();
             Check(menu::map == &maps[0] && native::g_menu.chosen, "and they start with the last map");
-            {  // natives and forwards
+            {
                 static std::string heard;
                 Mod &one = g_mods.emplace_back(), &two = g_mods.emplace_back();
                 one.id = one.name = L"m-one";
@@ -2643,7 +2633,7 @@ int wmain(int argc, wchar_t** argv) {
             WritePrivateProfileStringW(L"LocalServer", L"Difficulty", L"1", MainIni().c_str());
         }
     }
-    // Automatic start: opened, thrown back to a menu, opened again, then left alone once the player exists.
+    // opened, thrown back to a menu, opened again, then left alone once the player exists
     g_player = nullptr;
     g_autoHost = true;
     g_autoTries = 0;

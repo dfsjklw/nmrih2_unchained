@@ -1,5 +1,3 @@
-// Experience, levels and credits as in the original game. Reads the match on this PC, works out what it is worth, and
-// answers for the player's responders from a save of its own.
 #include <atomic>
 #include <string_view>
 
@@ -8,7 +6,7 @@
 #include "../../sdk/unchained.h"
 #include "../../sdk/game.h"
 
-extern char* Unchained_Image;  // the game; tests point it at a stand-in
+extern char* Unchained_Image;  // the game, or the stand-in of the tests
 
 namespace steam {
 static std::atomic<bool> g_closed;
@@ -18,7 +16,7 @@ static F Fn(const char* n) {
     const HMODULE m = g_closed ? nullptr : GetModuleHandleW(L"steam_api64.dll");
     return m ? reinterpret_cast<F>(GetProcAddress(m, n)) : nullptr;
 }
-}  // namespace steam
+}
 
 #include "../../core/cloud.h"
 #ifndef PROGRESSION_CLOUD_FILE
@@ -28,11 +26,10 @@ static F Fn(const char* n) {
 namespace progression {
 static const UnchainedApi* g_api;
 static void* g_self;
-static bool g_on;  // answers for the responders since the game started, whatever the switch says now
+static bool g_on;  // since the game started, whatever the switch says now
 static progress::Save g_save;
 static tally::Tally g_tally;
 
-// ---- the game --------------------------------------------------------------------------------------
 static char* Base() {
     static char* b = reinterpret_cast<char*>(GetModuleHandleW(nullptr));
     return Unchained_Image ? Unchained_Image : b;
@@ -61,7 +58,6 @@ static void Each(F f) {
         if (void* o = Object(i)) f(o);
 }
 
-// An object of the game, as long as it lives.
 struct Ref {
     void* o = nullptr;
     int index = -1;
@@ -95,14 +91,13 @@ static void* World() {
                 : nullptr;
 }
 
-// ---- the match -------------------------------------------------------------------------------------
 static Ref g_state, g_quests, g_level;
 static void* g_world;
 static ULONGLONG g_next, g_look;
 static int g_cap = -1;
 static std::string g_map;
 
-// What the game's own tables call its levels.
+// what the game's own tables call its levels
 static std::string MapNow(void* world) {
     static constexpr const char* kLevels[][2] = {
         {"NMO_Waldoboro_WP", "MD_Waldoboro"}, {"PowerPlant", "MD_PowerPlant"},
@@ -116,8 +111,7 @@ static std::string MapNow(void* world) {
     return {};
 }
 
-// The parts of a match, by what they can do: found once per level. This only reads, because some objects are still
-// being made and calling anything on them crashes.
+// only reads: some objects are still being made, and calling anything on them crashes
 static void Find() {
     static void *quests, *level, *main;
     if (!quests || !level || !main) {
@@ -144,7 +138,7 @@ static void Find() {
             d = o;
             return;
         }
-        // Players have quests of their own. The match's are on the one with the main quest.
+        // players have quests of their own. the match's are on the one with the main quest
         void* const owner = At<void*>(o, off::ObjectOuter);
         const bool good = owner && Is(At<void*>(owner, off::ObjectClass), main);
         if (good || !best) q = o;
@@ -154,7 +148,7 @@ static void Find() {
     g_level = d;
 }
 
-// What the game's end screen would count: the supplies of everybody who extracted, and what the early ones left.
+// what the end screen would count: the supplies of everybody who extracted, and what the early ones left
 static tally::Supplies Team(void* match) {
     tally::Supplies t{At<int>(match, off::MatchPool), 0};
     char* l = At<char*>(match, off::MatchPlayers);
@@ -169,7 +163,7 @@ static tally::Supplies Team(void* match) {
     return t;
 }
 
-// The names of the quests that pay on this map, among those that went well.
+// those that pay on this map and went well
 static void Done(void* quests, std::set<std::string>& done) {
     char* l = At<char*>(quests, off::QuestsDone);
     const int n = At<int>(quests, off::QuestsDone + 8);
@@ -185,8 +179,7 @@ static void Done(void* quests, std::set<std::string>& done) {
     }
 }
 
-// ---- the game's own displays -------------------------------------------------------------------------
-// Our server hands out no experience, so the numbers in the inventory and on the end screen would stay 0.
+// our server hands out no xp, so these numbers would stay 0
 static void Earned(void* state, int field, const char* told, int now) {
     const int was = At<int>(state, field);
     if (was == now) return;
@@ -215,7 +208,7 @@ static void Show() {
     credits[2] = g.credits;
 }
 
-// The server's last word before the end screen opens.
+// the server's last word before the end screen opens
 using EndFn = void (*)(void*, void*);
 static EndFn oEnd;
 
@@ -228,7 +221,6 @@ static void hkEnd(void* controller, void* data) {
     oEnd(controller, data);
 }
 
-// ---------------------------------------------------------------------------------------------------
 static void Give(const xp::Match& m) {
     const xp::Gain g = g_save.Apply(m);
     char b[300];
@@ -244,7 +236,7 @@ static void Give(const xp::Match& m) {
     g_api->log(g_self, b);
 }
 
-static std::atomic<bool> g_due;  // a match earned something and is not in the save yet
+static std::atomic<bool> g_due;  // earned something that isn't in the save yet
 
 static void Look() {
     const ULONGLONG now = GetTickCount64();
@@ -261,7 +253,7 @@ static void Look() {
     tally::Seen s;
     s.world = world;
     s.map = g_map;
-    // A map from another game, built inside this one, counts for nothing.
+    // maps from another game, built inside this one, count for nothing
     s.cap = g_api->shared("map.name") || g_api->shared("all.map.name") ? -1 : g_cap;
     if (world && g_cap >= 0) {
         void *c, *mv;
@@ -295,7 +287,7 @@ static void Look() {
 
 static const char* Answer(const char* call, const char* question) {
     static std::string answer;
-    // On the way out of a match the game asks this once and keeps the answer, a moment before the level closes.
+    // asked once on the way out, a moment before the level closes, and the game keeps the answer
     if (const std::string_view c = call; c == "getplayercombinedinfo" || c == "getallcharacters")
         for (int i = 0; i < 150 && g_due; ++i) Sleep(20);
     return g_save.Ask(call, question, answer) ? answer.c_str() : nullptr;
@@ -335,7 +327,7 @@ bool Event(int event, intptr_t) {
     }
     return false;
 }
-}  // namespace progression
+}
 
 #include "../../sdk/native.h"
 UNCHAINED_NATIVE(progression)

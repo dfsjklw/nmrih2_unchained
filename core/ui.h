@@ -1,4 +1,3 @@
-// What the SERVERS and MODS pages share: the numbers of their buttons and the current choices.
 #pragma once
 #include <string>
 #include <vector>
@@ -49,8 +48,8 @@ struct State {
     bool canJoin = false, canForget = false, needsPassword = false, inSession = false;
     int map = 0, maxPlayers = 8, difficulty = 1;
     bool isPublic = false, hosting = false, open = false;  // open: players keep their client mods
-    bool asList = false;                                   // the maps, else as pictures
-    bool viaSteam = true;                                  // listed and reached over Steam, else by address only
+    bool asList = false;
+    bool viaSteam = true;                                  // else by address only
     int mod = 0;
     std::wstring modStatus;
     std::wstring address, password, hostName, hostPassword;
@@ -65,4 +64,4 @@ inline std::wstring* Text(State& s, int id) {
            : id == FieldHostPassword ? &s.hostPassword
                                      : nullptr;
 }
-}  // namespace ui
+}

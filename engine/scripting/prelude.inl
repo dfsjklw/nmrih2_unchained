@@ -1,6 +1,5 @@
-// What scripts start with, written in Luau: the first part of one chunk that library.inl and more.inl continue. N holds
-// the natives, which scripts never see. H is what the engine calls. Scripts can use everything global here and cannot
-// change it.
+// first part of one chunk, library.inl and more.inl go on. N: the natives, which scripts never see. H: what the engine
+// calls
 R"lua(
 local N = ...
 local act, engine, fault = N.act, N.engine, N.fault
@@ -11,7 +10,7 @@ local nextTimer = 1
 local function join(a, b)
     return tostring(a) .. tostring(b)
 end
--- Runs a script's function. An error goes to the log with its line, and the rest goes on.
+-- an error goes to the log with its line, and the rest goes on
 local function run(fn, ...)
     local ok, r = xpcall(fn, fault, ...)
     if not ok and r ~= nil then
@@ -86,7 +85,7 @@ local function new(cls, id)
     return setmetatable({ id = id }, cls)
 end
 
--- Anything in the world, by the names the game itself uses. What it has: GetProperties() and GetFunctions().
+-- anything in the world, by the game's own names
 local Entity = class(nil, function(e)
     return e:GetClass() or "nothing"
 end)
@@ -311,7 +310,7 @@ local function same(a, b)
     end
     return ToJson(a) == ToJson(b)
 end
--- fn(new, old, entity) whenever a property changes, looked at five times a second. Cancel(id) ends it.
+-- fn(new, old, entity), looked at five times a second. Cancel(id) ends it
 function Entity:Watch(name, fn)
     need(fn, "Watch")
     local was, timer = self:Get(name), nil
@@ -370,7 +369,7 @@ function Character:SetVelocity(v)
     return act(self.id, "launch", v.x, v.y, v.z) ~= nil
 end
 
--- What scripts remember about somebody: every call makes a new table for the same player, only .data stays.
+-- every call makes a new table for the same player, only .data stays
 local stash = {}
 local function keep(id)
     local d = stash[id]
@@ -391,7 +390,7 @@ local function zombie(id)
     local t = act(id, "type")
     return setmetatable({ id = id, type = if t then kinds[t + 1] or "" else "", data = keep(id) }, Zombie)
 end
--- Steering by script. Walk goes on in the direction of v until the next Walk; Vector() stops. SetMind(false) stops its own thinking.
+-- goes on in the direction of v until the next Walk, Vector() stops. SetMind(false) stops its own thinking
 function Zombie:Walk(v)
     return act(self.id, "walk", v.x, v.y, v.z) ~= nil
 end
@@ -478,7 +477,7 @@ end
 function Player:SetFrozen(on)
     return act(self.id, "freeze", if on then 1 else 0) ~= nil
 end
--- The server takes this player's word for where they are, until told otherwise.
+-- the server takes their word for where they are, until told otherwise
 function Player:SetTrusted(on)
     local m = self:Get("CharacterMovement")
     if not m then
@@ -654,7 +653,7 @@ function AddAdminCommand(name, fn, help)
     commands[string.lower(name)].admin = true
 end
 
--- Shows a menu to the player at this computer. fn gets the number of the choice, or nil when they close it.
+-- fn gets the number of the choice, or nil when they close it
 local menu, menuId, grid, gridId = nil, 0, nil, 0
 function ShowMenu(title, items, fn)
     need(fn, "ShowMenu")
@@ -821,7 +820,7 @@ function CreateProp(model, at, scale)
     scale = scale or 1
     return CreateBox(at, Vector(scale, scale, scale), model)
 end
--- What is between two points: { hit, at, normal, part (0 to 1 of the way) }
+-- { hit, at, normal, part (0 to 1 of the way) }
 function Trace(from, to)
     local r = act(0, "trace", from.x, from.y, from.z, string.format("%f %f %f", to.x, to.y, to.z))
     if type(r) ~= "table" then
@@ -910,7 +909,7 @@ function SetCamera(where, distance, turn)
     N.camera(tostring(where or ""), distance or 260, turn or 0)
 end
 
--- These run many times a second, so we drop one that fails and keep the log short.
+-- many times a second, so one that fails gets dropped and the log stays short
 local trying = {}
 local function each(name, e)
     local l, used, i = hooks[name], false, 1
@@ -1001,7 +1000,7 @@ function H.item(name, id, thing, action)
     end
     return tell(name, { name = name, player = GetPlayer(id), item = item(thing), action = action, text = "" })
 end
--- player_hurt and zombie_hurt. Scripts may change e.damage; true, or nothing left, blocks it.
+-- scripts may change e.damage. true, or nothing left, blocks it
 function H.hurt(name, id, by, amount, headshot)
     if not hooks[name] then
         return amount

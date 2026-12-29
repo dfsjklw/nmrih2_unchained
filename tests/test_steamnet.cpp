@@ -1,5 +1,5 @@
-// The way through Steam, from one end to the other. Without arguments the code below plays Steam. "test_steamnet
-// <steam_api64.dll>" uses the real one, which must run and have somebody signed in. There this PC connects to itself.
+// without arguments the code below plays steam. "test_steamnet <steam_api64.dll>" uses the real one, which must run
+// and have somebody signed in. there this pc connects to itself
 #include "../core/steamnet.h"
 #include <cstdio>
 using namespace p2p;
@@ -224,7 +224,7 @@ static void* Find(const char* n) {
     const auto i = f.find(n);
     return i == f.end() ? nullptr : i->second;
 }
-}  // namespace fake
+}
 
 static HMODULE g_dll;
 

@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Unchained;
 
-/// <summary>Same ini functions the game side uses, so both read and write the files identically.</summary>
+/// <summary>the same functions the game side uses, so both read the files the same way</summary>
 static class Ini
 {
     [DllImport("kernel32", CharSet = CharSet.Unicode)]

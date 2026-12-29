@@ -1,4 +1,4 @@
--- Greets players, and adds a few commands. Edit this file or add your own next to it, then type !reload.
+-- edit this or add your own next to it, then type !reload
 On("player_connect", function(e)
     PrintToAll(e.player.name .. " joined")
     e.player:Print(`Welcome to the server, {e.player.name}! Type !commands to see what you can do.`)

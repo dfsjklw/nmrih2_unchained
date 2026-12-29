@@ -1,4 +1,4 @@
-// Core, engine and launcher must know no mod by ID or name. test_names <repository>
+// core, engine and launcher must know no mod by id or name. test_names <repository>
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -19,8 +19,8 @@ static std::string Read(const fs::path& p) {
     return {std::istreambuf_iterator<char>(f), {}};
 }
 
-// Prints the line and name of every find. An ordinary word (cheats, backpack) is also a word of the game's, so it
-// counts only as a separate word in a string. Anything with - _ or a space, or a digit, counts wherever it is.
+// an ordinary word (cheats, backpack) is also a word of the game's, so it counts only as a separate word in a string.
+// anything with - _ or a space, or a digit, counts wherever it is
 static std::vector<std::string> Find(const std::string& text, const std::vector<std::string>& names) {
     std::vector<std::string> r;
     auto lower = [](std::string s) {
@@ -76,7 +76,7 @@ int main(int argc, char** argv) {
             }
             std::string t = Read(i->path());
             ++files;
-            if (n == "install.h") {  // the bundled mods, the one place that names them
+            if (n == "install.h") {  // the one place that names them
                 const size_t a = t.find("static bool BuiltIn("), b = t.find("}", a);
                 Check(a != t.npos && b != t.npos, "the list of bundled mods is where it was");
                 if (b != t.npos)

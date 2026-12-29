@@ -1,6 +1,4 @@
-// Community servers: what a server tells players before they join, and the one-time pass that lets them in. TCP on the
-// same port number as the game's UDP port. This file exchanges text only; share.h sends the scripts and assets of mods
-// and refuses programs.
+// tcp on the port number of the game's udp. text only, share.h does the files
 #pragma once
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -22,7 +20,7 @@
 
 namespace net {
 constexpr int kProtocol = 3, kDiscoveryPort = 27779, kMaxConnections = 32, kMaxPerAddress = 6;
-constexpr int kMaxLoads = 32, kMaxLoadsPerAddress = 2;  // downloads, so they cannot keep players from joining
+constexpr int kMaxLoads = 32, kMaxLoadsPerAddress = 2;  // downloads, so they can't keep players from joining
 constexpr uint32_t kMaxMessage = 64 * 1024;
 constexpr size_t kMaxRows = 600, kMaxFields = 12, kMaxText = 4096, kMaxResponder = 16 * 1024;
 using Row = std::vector<std::string>;
@@ -36,12 +34,12 @@ struct ModInfo {
 };  // hash: of its files, when the host can send them
 
 struct Info {
-    std::vector<std::pair<std::string, std::string>> notes; /* texts mods share with everybody who joined */
+    std::vector<std::pair<std::string, std::string>> notes;
     std::string name, map, about, build;
     int players = 0, max = 0, round = 0;
     bool password = false, steam = false, open = false;  // open: players may keep their own client mods
     std::vector<ModInfo> mods;
-    std::string nonce, key;  // of one connection
+    std::string nonce, key;
     int ping = -1;
 };
 
@@ -50,7 +48,7 @@ struct Join {
     std::vector<std::pair<std::string, std::string>> mods;
     std::string address;
     std::map<std::string, std::string> hashes;
-    std::string responder;  // as text, see backend.h
+    std::string responder;
 };
 
 struct Pass {
@@ -59,7 +57,6 @@ struct Pass {
     std::string responder;
 };
 
-// ---- text --------------------------------------------------------------------------------------
 inline std::string Pack(const Rows& rows) {
     std::string r;
     for (auto& row : rows) {
@@ -108,7 +105,7 @@ inline bool Unpack(const std::string& s, Rows& rows) {
     return true;
 }
 
-// Makes text from a stranger safe to show: valid UTF-8, one line, no control or direction-changing characters.
+// from a stranger: valid utf-8, one line, nothing that flips the direction
 inline std::string Clean(const std::string& s, size_t most) {
     std::wstring w(s.size() + 1, 0);
     w.resize(size_t(std::max(0, MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), w.data(), int(w.size())))));
@@ -155,7 +152,7 @@ inline std::string Random() {
     return Hex(b, sizeof b);
 }
 
-// The password itself stays on this side of the network.
+// the password itself stays here
 inline std::string Proof(const std::string& nonce, const std::string& password) {
     uint8_t out[32];
     if (BCryptHash(BCRYPT_HMAC_SHA256_ALG_HANDLE, PUCHAR(password.data()), ULONG(password.size()), PUCHAR(nonce.data()),
@@ -171,7 +168,6 @@ inline bool Same(const std::string& a, const std::string& b) {
     return d == 0;
 }
 
-// ---- sockets -------------------------------------------------------------------------------------
 struct Startup {
     Startup() {
         WSADATA d;
@@ -204,7 +200,7 @@ struct Socket {
     explicit operator bool() const { return s != INVALID_SOCKET; }
 };
 
-// Everything has one deadline, so a peer that sends a byte now and then cannot hold a connection open.
+// one deadline for everything, or a byte now and then holds a connection open forever
 inline bool Wait(SOCKET s, bool write, ULONGLONG deadline) {
     const ULONGLONG now = GetTickCount64();
     if (now >= deadline) return false;
@@ -252,9 +248,8 @@ inline bool Receive(SOCKET s, Rows& rows, ULONGLONG deadline, uint32_t most = kM
     return Transfer(s, b.data(), n, false, deadline) && Unpack(b, rows);
 }
 
-// Tickets, password proofs and passes travel sealed: both sides make a key pair for the connection and agree on a key.
-// Whoever listens learns nothing. Somebody who sits in between and changes the messages still can; Steam's network
-// rules that out too.
+// a key pair for each connection. listening in gets you nothing, sitting in between still does. steam's network rules
+// that out too
 class Seal {
 public:
     std::string mine;  // the public half
@@ -297,7 +292,7 @@ public:
         return ok;
     }
 
-    // One side writes with server true, the other with false, so no number is used twice with a key.
+    // one side says true, the other false, so no number is used twice with a key
     bool Write(SOCKET s, const Rows& rows, bool server, ULONGLONG deadline) {
         const std::string body = Pack(rows);
         if (!key_ || body.size() > kMaxMessage - 16) return false;
@@ -355,7 +350,7 @@ struct Address {
     int port = 7777;
 };
 
-// "1.2.3.4", "1.2.3.4:7777" or "play.example.com:7777". Nothing else gets through, as this ends up in a game address.
+// "1.2.3.4", "1.2.3.4:7777" or "play.example.com:7777". nothing else gets through, this ends up in a game address
 inline std::optional<Address> ParseAddress(std::string s) {
     while (!s.empty() && s.back() == ' ') s.pop_back();
     s.erase(0, s.find_first_not_of(' '));
@@ -400,7 +395,6 @@ inline Socket Connect(const std::string& ip, int port, ULONGLONG deadline) {
     return s;
 }
 
-// ---- messages ------------------------------------------------------------------------------------
 constexpr size_t kMostNotes = 40;
 
 inline bool GoodNote(const std::string& n) {
@@ -477,17 +471,16 @@ inline bool Read(const Rows& rows, Info& i, std::string& error) {
     return true;
 }
 
-// ---- server --------------------------------------------------------------------------------------
 class Server {
 public:
     std::function<Info()> info;
     std::function<bool()> alive;  // no: nobody gets an answer
     std::function<std::string(const Join&)>
-        check;  // network threads call these; check returns the reason for a refusal, or ""
+        check;  // network threads call these. check returns why not, or ""
     std::function<void(SOCKET, const std::string& hash, const std::string& from, const std::function<bool()>& stop)>
-        files;  // sends a mod
+        files;
     std::function<uint64_t(int)>
-        who;  // the Steam account behind a connection from this PC, by its port, if it came through Steam
+        who;  // the steam account behind a connection from this pc, by its port, if it came through steam
 
     ~Server() { Stop(); }
 
@@ -534,7 +527,7 @@ public:
         wrong_.clear();
     }
 
-    // The players whose pass ended without them, once each.
+    // passes that ended without their player, once each
     std::vector<std::string> Over() {
         std::lock_guard l(lock_);
         std::erase_if(passes_, [&](auto& x) {
@@ -550,7 +543,7 @@ public:
 
     bool Running() const { return !stop_; }
 
-    // A pass works once, for two minutes.
+    // works once, for two minutes
     std::optional<Pass> Use(const std::string& token) {
         std::lock_guard l(lock_);
         for (size_t i = 0; i < passes_.size(); ++i)
@@ -576,7 +569,7 @@ private:
     std::mutex lock_;
     std::vector<Pass> passes_;
     std::vector<std::string> over_;
-    std::set<SOCKET> live_;  // to end them at once
+    std::set<SOCKET> live_;
     std::map<std::string, int> busy_, loading_;
     std::map<std::string, std::pair<int, ULONGLONG>> wrong_;
 
@@ -617,7 +610,6 @@ private:
         }
     }
 
-    // Counts this connection as a download from now on.
     bool Load(const std::string& from) {
         std::lock_guard l(lock_);
         if (loads_ >= kMaxLoads || loading_[from] >= kMaxLoadsPerAddress) return false;
@@ -743,8 +735,7 @@ private:
     }
 };
 
-// ---- player --------------------------------------------------------------------------------------
-class Client {  // one connection: ask, let the player decide, join
+class Client {
 public:
     bool Ask(const std::string& ip, int port, Info& out, std::string& error) {
         const ULONGLONG t0 = GetTickCount64(), until = t0 + 3000;
@@ -769,7 +760,7 @@ public:
         return true;
     }
 
-    // Says something after Ask that only the server can read.
+    // only the server can read this
     bool Tell(const Rows& r, ULONGLONG until) {
         return s_ && seal_ && Send(s_.s, {{"key", seal_->mine}}, until) && seal_->Write(s_.s, r, false, until);
     }
@@ -783,7 +774,7 @@ public:
         }
         for (size_t at = 0; at < j.responder.size(); at += kMaxText)
             r.push_back({"responder", j.responder.substr(at, kMaxText)});
-        const ULONGLONG until = GetTickCount64() + 20000;  // the server waits for Steam
+        const ULONGLONG until = GetTickCount64() + 20000;  // the server waits for steam
         if (!Tell(r, until) || !seal_->Read(s_.s, r, true, until, 4096) || r.empty() || r[0].size() < 2) {
             error = "The connection was lost";
             return {};
@@ -802,7 +793,6 @@ private:
     std::unique_ptr<Seal> seal_;
 };
 
-// Servers on the local network.
 inline std::vector<Address> Discover(int ms, const char* to = "255.255.255.255") {
     Init();
     std::vector<Address> r;
@@ -831,4 +821,4 @@ inline std::vector<Address> Discover(int ms, const char* to = "255.255.255.255")
     }
     return r;
 }
-}  // namespace net
+}

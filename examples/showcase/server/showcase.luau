@@ -1,5 +1,4 @@
--- A tour of what server scripts can do. Type !demo in chat for the commands. Edit or delete anything here; !reload
--- applies changes.
+-- !demo lists the commands. change whatever you want, !reload applies it
 
 local data = LoadData() -- this script's own saved table, kept between maps
 local checkpoints = {} -- player id -> Vector
@@ -13,7 +12,6 @@ local function Number(text, normal, least, most)
     return Clamp(tonumber(text) or normal, least, most)
 end
 
--- ---- events ----
 On("map_start", function()
     Log("showcase running on " .. GetMap())
 end)
@@ -37,7 +35,6 @@ On("player_say", function(e)
     return false -- true would hide the line from everybody
 end)
 
--- ---- commands ----
 AddCommand("demo", function(player)
     player:Print("!info  !cp  !tp  !up [cm]  !run [seconds]  !best  !kills  !leap  !look")
     if player.admin then
@@ -51,7 +48,6 @@ AddCommand("info", function(player)
     player:Print(`{GetMap()}, {#GetPlayers()} playing, gravity {GetSetting("sv_gravity")}`)
 end)
 
--- Checkpoints
 AddCommand("cp", function(player)
     local at = player:GetOrigin()
     if not at then
@@ -74,7 +70,7 @@ AddCommand("up", function(player, args)
     end
 end)
 
--- Adds up the distance covered, ten times a second, and keeps the record
+-- distance covered, ten times a second
 AddCommand("run", function(player, args)
     if running[player.id] then
         player:Print("Already running")
@@ -120,8 +116,7 @@ AddCommand("best", function(player)
     )
 end)
 
--- Changes a mod's setting for a while. It saves the old value first, so the value comes back even if the map ends
--- meanwhile
+-- saves the old value first, so it comes back even if the map ends meanwhile
 local function RestoreGravity()
     if not data.gravity then
         return
@@ -161,7 +156,6 @@ AddAdminCommand("countdown", function(player, args)
     end)
 end)
 
--- ---- zombies ----
 local kills, vampire = {}, false
 On("zombie_death", function(e)
     if not IsPlayer(e.attacker) then
@@ -208,7 +202,7 @@ AddAdminCommand("horde", function(player, args)
     end
     player:Print(if spawned > 0 then spawned .. " on their way" else "Kinds: any walker runner shambler crawler")
 end)
--- What you look at, by the name the game has for it: a start for GetProperties, GetFunctions and HookFunction
+-- what you look at, by the game's name for it. a start for GetProperties, GetFunctions and HookFunction
 AddCommand("look", function(player)
     local aim = player:GetAim()
     if not aim or not aim.entity then

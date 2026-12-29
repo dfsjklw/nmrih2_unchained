@@ -1,4 +1,4 @@
-// Loads real NMRiH 1 maps (if installed), checks them and draws a picture from a spawn point.
+// real nmrih 1 maps, if installed. draws a picture from a spawn point
 #include "../sdk/overlay.h"
 #include "../plugins/source-maps/src/sources.h"
 #include <fstream>
@@ -12,7 +12,7 @@ static void Check(bool ok, const char* what) {
     g_fail += !ok;
 }
 
-// Perspective view with the baked light, as the game should show it (without its own lights).
+// the baked light only, without the game's own
 static void Draw(const Scene& S, F3 eyeS, float yawS, const wchar_t* file) {
     const int W = 960, H = 540;
     std::vector<uint32_t> img(size_t(W) * H, 0xff405060);
@@ -132,7 +132,7 @@ static void Draw(const Scene& S, F3 eyeS, float yawS, const wchar_t* file) {
     bm.Save(file, &png);
 }
 
-// Plays the objectives: teleports to each trigger, uses each button, and counts how many steps finish without help.
+// teleports to each trigger, uses each button, and counts the steps that finish without help
 static void Play(const Files& fs, const Scene& S, const std::filesystem::path& bsp, uint32_t seed, int& steps,
                  int& alone, bool verbose) {
     std::optional<Nmo> n;
@@ -218,7 +218,6 @@ static void Play(const Files& fs, const Scene& S, const std::filesystem::path& b
     }
 }
 
-// ---- entities, on maps made here
 struct Toy {
     Scene s;
     std::optional<Game> g;

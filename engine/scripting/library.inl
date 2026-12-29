@@ -1,5 +1,4 @@
-// Ready-made functions for scripts, on top of Entity. The second half of the chunk that prelude.inl starts, in pieces
-// the compiler can take.
+// second part of the chunk that prelude.inl starts, in pieces the compiler can take
 R"lua(
 local zero, one = vector.zero, Vector(1, 1, 1)
 function RandomInt(least, most)
@@ -15,7 +14,6 @@ function Clamp(n, least, most)
     return if n < least then least elseif n > most then most else n
 end
 
--- ---- finding and making things ----
 function FindActors(name)
     return engine("find", 0, name) or {}
 end
@@ -56,7 +54,8 @@ function GetLocalPlayer()
     end
     return nil
 end
--- fn({ entity, args }) before the game runs that function of any such thing. Return true and the game leaves it (when hosting). Nil if there is no such class yet.
+-- fn({ entity, args }) before the game runs it. true and the game leaves it (when hosting). nil if there is no such
+-- class yet
 function HookFunction(cls, name, fn)
     need(fn, "HookFunction")
     local id = engine("hook", 0, cls, name)
@@ -138,7 +137,6 @@ function CreateEffectOn(entity, path, socket, offset, scale)
     )
 end
 
--- ---- looking around ----
 local function hit(r, to)
     local h = r and r.OutHit
     if not h or not r.result then
@@ -158,7 +156,7 @@ end
 local function ignored(l)
     return if l == nil then {} elseif type(l) == "table" and not l._ref then l else { l }
 end
--- As Trace, and says what is there: { hit, at, normal, part, entity, component, bone }. ignore is an entity or a list.
+-- { hit, at, normal, part, entity, component, bone }. ignore is an entity or a list
 function TraceEntity(from, to, ignore, channel)
     return hit(
         helper(
@@ -236,7 +234,7 @@ function GetPath(from, to)
     return if p and p:Call("IsValid") then p:Get("PathPoints") else nil
 end
 
--- For the player at this computer: 0 to 1 across and down the screen, or nil behind them.
+-- 0 to 1 across and down the screen, or nil behind them
 local function pc()
     local p = GetLocalPlayer()
     return if p then p:GetController() else nil
@@ -267,7 +265,7 @@ function GetCameraView()
         then { at = c:Call("GetCameraLocation"), angles = c:Call("GetCameraRotation"), fov = c:Call("GetFOVAngle") }
         else nil
 end
--- A plain box or one of the game's pictures. x and y from 0 to 1 are its middle; the size is in pixels of a 1080 line screen.
+-- x and y from 0 to 1 are its middle, the size is in pixels of a 1080 line screen
 function SetHudBox(name, x, y, width, height, color, opacity)
     SetHudText(name, string.format("\1%f %f %f", width, height, opacity or 0.6), x, y, 1, color or "000000")
 end
@@ -284,7 +282,6 @@ function PlaySoundOn(entity, path)
     ) ~= nil
 end
 
--- ---- characters ----
 function Character:GetController()
     return engine("controller", self.id, "")
 end
@@ -307,7 +304,7 @@ local function setWith(e, name)
     end
     return nil
 end
--- Numbers the game keeps for a character: MovementSpeedMultiplier, SprintingSpeedMultiplier, MaxHealth, MaxStamina... GetAttributes() has them all.
+-- MovementSpeedMultiplier, SprintingSpeedMultiplier, MaxHealth, MaxStamina... GetAttributes() has them all
 function Character:GetAttribute(name)
     local s = setWith(self, name)
     return if s then s:Get(name) else nil
@@ -577,7 +574,6 @@ function Zombie:SetCrawler(on)
     return true
 end
 
--- ---- what stands in the levels ----
 local Door, Panel, Generator, Objective =
     class(Entity, Entity.__tostring),
     class(Entity, Entity.__tostring),
@@ -684,7 +680,6 @@ function Explode(entity)
     return true
 end
 
--- ---- the match ----
 local function host(name, ...)
     return engine("power", 1, name, ...) == true
 end
@@ -747,7 +742,6 @@ function SetDamageScale(who, k)
     scales[who] = k
 end
 
--- ---- weather and light ----
 local function fogs()
     return FindComponents("ExponentialHeightFogComponent")
 end
@@ -786,7 +780,6 @@ function SetSun(intensity, color, angles)
 end
 )lua"
 R"lua(
--- ---- the chain of objectives ----
 local Chain = class(nil, function()
     return "objective chain"
 end)
@@ -1097,7 +1090,6 @@ function GetObjectiveChain()
 end
 )lua"
 R"lua(
--- ---- more events, worked out from what changes; only looked at while a script listens ----
 local watching = {}
 local states = {
     player_down = {

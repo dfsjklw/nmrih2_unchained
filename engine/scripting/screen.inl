@@ -1,5 +1,5 @@
-// Runs on the computer of everybody who plays and does what scripts of the server ask for: see more.inl. Nothing here
-// can do more than any client script.
+// runs on the pc of everybody who plays and does what the server's scripts ask for, see more.inl. can't do more than
+// any client script
 R"lua(
 local made, huds, keys, tries = {}, {}, {}, {}
 local function value(v)
@@ -69,7 +69,7 @@ function R.drop(c)
         o:Remove()
     end
 end
--- On another player, once the game has them here. Hidden from the one who wears it.
+-- once the game has them here. hidden from the one who wears it
 function R.wear(c)
     local o = made[c[2]]
     if not o then

@@ -1,5 +1,4 @@
-// Tests setup against a fake Steam install, in the folder that holds this copy of the exe. The real copy stays out of
-// reach.
+// a fake steam install, in the folder that holds this copy of the exe. the real one stays out of reach
 using System.IO;
 using Unchained;
 
@@ -53,7 +52,7 @@ var ids = Directory.GetDirectories(Game.Mods).Select(d => Path.GetFileName(d)!).
 var bundled = Directory.GetDirectories(Path.Combine(Game.Home, @"files\mods")).Length;
 Check(ids.Length == bundled && ids.All(i => Ini.Get(Game.Config, "Mods", i) == "0"), "built-in mods are off after setup");
 
-// An update over a copy that somebody has played with.
+// an update over a copy that somebody has played with
 void Put(string at, string text)
 {
     var f = Path.Combine(Game.Mods, at);
@@ -64,7 +63,7 @@ bool Has(string at) => File.Exists(Path.Combine(Game.Mods, at));
 var maps = Path.Combine(Game.Root, "maps.txt");
 File.WriteAllText(maps, "mine");
 Ini.Set(Game.Config, "Mods", "progression", "1");
-var ours = Path.Combine(Game.Home, @"files\mods\progression\server");  // the test's own copy of the files
+var ours = Path.Combine(Game.Home, @"files\mods\progression\server");
 Directory.CreateDirectory(ours);
 File.WriteAllText(Path.Combine(ours, "kept.luau"), "newer");
 Put(@"progression\server\gone.luau", "x");

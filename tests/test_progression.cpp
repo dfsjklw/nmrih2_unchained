@@ -28,7 +28,7 @@ int main(int, char** argv) {
                 if (Worth(run(map, done, d)).character != want[size_t(d)]) return false;
             return true;
         };
-        // Full runs against what was seen in official matches; the publisher's own numbers for Raven Rock.
+        // full runs against what was seen in official matches. raven rock uses the publisher's own numbers
         const std::set<std::string> rock{"Q_1E_BlastDoorOpened", "Q_1G_PowerStation_Restart_VIP",
                                          "Q_1HB_Resevoire_Exit", "Q_1I_CommandCenterTunnel", "Q_1M_TrainHoldout"};
         Check(is("MD_Bunker", rock, {7750, 9687, 15500, 23250}), "Raven Rock");
@@ -107,7 +107,7 @@ int main(int, char** argv) {
         Check(Add(v, 90000, need) == 1 && v.level == 4 && !v.xp, "stop at the top");
         Check(!Add(v, -5, need) && v.total == 92600, "never go down");
     }
-    {  // what counts in a match
+    {
         using tally::Seen;
         int world = 0, next = 0;
         const auto play = [&](tally::Tally& t, Seen& s, uint64_t& now, int seconds, xp::Match& m) {
@@ -219,12 +219,12 @@ int main(int, char** argv) {
         s.extracted = s.over = true;
         Check(play(t, s, now, 5, m) && m.character <= 3200, "a server that finishes everything at once gets little");
     }
-    {  // somebody new, with the game's own tables
+    {
         using namespace backend;
         const fs::path to = dir / "me";
         fs::create_directories(to);
         fs::copy_file(argv[2], to / "tables.json");
-        Backend b;  // the core's, which asks the mod
+        Backend b;
         progress::Save p;
         int64_t clock = 1800000000;
         for (Backend* x : {&b, static_cast<Backend*>(&p)}) {
@@ -266,7 +266,7 @@ int main(int, char** argv) {
         Check(who.size() == 16 && Str(p.Look()["data"], "ActiveCharacterId") == who, "the first responder is in use");
         Check(ok(create(1, "Two")) && ok(create(2, "Three")), "two more");
 
-        // Every answer needs at least the fields the official one had. "@" stands for a responder.
+        // at least the fields the official answer had. "@" stands for a responder
         std::string text;
         Value shapes;
         disk::Load(argv[3], text);
@@ -352,7 +352,7 @@ int main(int, char** argv) {
                 p.Apply(m);
             }
         };
-        // Takes the first offered skill again and again, each from the answer to the one before.
+        // the first offered skill again and again, each from the answer to the one before
         const auto fill = [&] {
             Value next = at(own("GenerateCharacterSkillOptions", q), {"Data", "CharacterSkillOptions"}), a;
             bool good = !next.items.empty();
@@ -426,7 +426,7 @@ int main(int, char** argv) {
                 "PurchaseItem",
                 R"({"CatalogVersion":"NMRiH2Equipment","ItemId":"ObjectiveItem:ID_Gear_RescueBeacon","VirtualCurrency":"EC"})")),
             "no rescue beacons");
-        {  // on somebody's server, theirs and ours
+        {
             const std::string mine = Str(p.Look()["data"], "ActiveCharacterId"), before = json::Text(p.Look());
             p.Apply(m);
             Value sheet;
@@ -471,7 +471,7 @@ int main(int, char** argv) {
                   !ok(own("AddXpToCharacters", "{\"CharacterId\":\"" + who + "\",\"Xp\":1000000}")),
               "there is no call that gives experience or money");
     }
-    {  // somebody who comes from the unlocked game
+    {
         using namespace backend;
         const fs::path to = dir / "from";
         fs::create_directories(to);

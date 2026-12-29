@@ -45,7 +45,6 @@ if not exist build\luau.lib call :luau || exit /b 1
 cl %FLAGS% /Ithird_party\luau\VM\include /Ithird_party\luau\Compiler\include tests\test_script.cpp /Fe:build\test_script.exe /link build\luau.lib || exit /b 1
 build\test_script.exe build\scripttest . || exit /b 1
 cl %FLAGS% /Ithird_party\luau\VM\include /Ithird_party\luau\Compiler\include tests\test_sandbox.cpp /Fe:build\test_sandbox.exe /link build\luau.lib || exit /b 1
-rem Harmful scripts, in parts beside each other.
 del /q build\sandbox?.* 2>nul
 for %%k in (2 3 4) do start "" /b cmd /c ".\build\test_sandbox.exe build\sandboxtest%%k %%k >build\sandbox%%k.log 2>&1 && (echo ok>build\sandbox%%k.tmp) || (echo failed>build\sandbox%%k.tmp) & move /y build\sandbox%%k.tmp build\sandbox%%k.done >nul"
 set FAILED=
@@ -63,7 +62,7 @@ build\test_net.exe || exit /b 1
 cl %FLAGS% tests\test_steamnet.cpp /Fe:build\test_steamnet.exe || exit /b 1
 build\test_steamnet.exe || exit /b 1
 cl %FLAGS% tests\test_share.cpp /Fe:build\test_share.exe || exit /b 1
-rem Its slow lines take a while, so they run beside each other.
+rem slow ones, so they run side by side
 del /q build\share?.* 2>nul
 for %%k in (2 3) do start "" /b cmd /c ".\build\test_share.exe build\sharetest%%k %%k >build\share%%k.log 2>&1 && (echo ok>build\share%%k.tmp) || (echo failed>build\share%%k.tmp) & move /y build\share%%k.tmp build\share%%k.done >nul"
 set FAILED=
@@ -75,11 +74,10 @@ cl %FLAGS% tests\test_picture.cpp /Fe:build\test_picture.exe /link %LIBS% || exi
 build\test_picture.exe build || exit /b 1
 if "%1"=="unit" exit /b 0
 :core
-rem Luau is somebody else's code: built once, without our warnings.
+rem luau is somebody else's code: built once, without our warnings
 if not exist build\luau.lib call :luau || exit /b 1
 set FLAGS=/nologo /std:c++20 /O2 /W4 /EHsc /MT /DNOMINMAX /DUNICODE /D_UNICODE /utf-8 /I. /Fobuild\
 set LIBS=shlwapi.lib user32.lib gdi32.lib gdiplus.lib ole32.lib advapi32.lib
-rem Two halves at a time.
 del /q build\half.* 2>nul
 start "" /b cmd /c ".\build.bat natives >build\half.log 2>&1 && (echo ok>build\half.tmp) || (echo failed>build\half.tmp) & move /y build\half.tmp build\half.done >nul"
 set FAILED=
@@ -112,7 +110,7 @@ if "%1"=="core" exit /b 0
 :launcher
 dotnet build tests\launcher -c Release -o build\launchertest --nologo -v q || exit /b 1
 if not exist files\core\dsound.dll (echo Run "build core" first & exit /b 1)
-rem Remove links before the folder, which keeps the files behind them.
+rem links go before the folder, or the files behind them go too
 for %%l in (Engine NMRiH2\Content NMRiH2\Plugins) do if exist build\launchertest\game\%%l rmdir build\launchertest\game\%%l
 if exist build\launchertest\game rmdir /s /q build\launchertest\game
 if exist build\launchertest\files rmdir /s /q build\launchertest\files
@@ -120,14 +118,14 @@ xcopy /e /i /q /y files build\launchertest\files >nul || exit /b 1
 echo test>build\launchertest\TESTROOT
 build\launchertest\test.exe || exit /b 1
 dotnet publish launcher -c Release -o build\launcher --nologo -v q || exit /b 1
-rem Windows refuses to overwrite an open launcher but lets us rename it.
+rem windows won't overwrite an open launcher but lets us rename it
 del /q *.exe.old 2>nul
 if exist "NMRiH2 Unchained.exe" move /y "NMRiH2 Unchained.exe" "NMRiH2 Unchained.%RANDOM%.exe.old" >nul
 copy /y "build\launcher\NMRiH2 Unchained.exe" . >nul || exit /b 1
 echo Built "NMRiH2 Unchained.exe"
 exit /b 0
 
-rem Leave out models and other files we have no right to share.
+rem no models or other files we have no right to share
 :release
 if not exist "NMRiH2 Unchained.exe" (echo Run "build" first & exit /b 1)
 if exist build\release rmdir /s /q build\release
@@ -143,7 +141,7 @@ del /q "NMRiH2 Unchained.zip" 2>nul
 echo Packed "NMRiH2 Unchained.zip"
 exit /b 0
 
-rem What is committed in each, without what .gitattributes keeps out, plus the DLL.
+rem what is committed, minus what .gitattributes keeps out, plus the dll
 :plugins
 if exist build\plugins rmdir /s /q build\plugins
 mkdir build\plugins
@@ -160,7 +158,6 @@ git -C plugins\%1 archive --format=zip --prefix=%1/ %DLL% -o ..\..\build\plugins
 echo Packed build\plugins\%1.zip
 exit /b 0
 
-rem Core mods: a DLL each.
 :natives
 set FLAGS=/nologo /std:c++20 /O2 /W4 /EHsc /MT /DNOMINMAX /DUNICODE /D_UNICODE /utf-8 /I.
 set LIBS=shlwapi.lib user32.lib gdi32.lib gdiplus.lib ole32.lib advapi32.lib
@@ -174,13 +171,11 @@ set "M=%M:plugins\=%"
 set "M=%M:\src=%"
 cl %FLAGS% /Fobuild\native\%M%.obj /LD %1\mod.cpp /Fe:build\native\%M%.dll /link %LIBS% || exit /b 1
 exit /b 0
-rem Waits for a part of the sharing test.
 :part
 if not exist build\%1%2.done (ping -n 2 127.0.0.1 >nul & goto part)
 type build\%1%2.log
 findstr /b ok build\%1%2.done >nul || set FAILED=1
 exit /b 0
-rem Waits for the other half and shows what it said.
 :half
 if not exist build\half.done (ping -n 2 127.0.0.1 >nul & goto half)
 type build\half.log

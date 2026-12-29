@@ -1,6 +1,4 @@
-// SetPlayerModel and SetCamera for scripts: shows a MikuMikuDance model in place of our own body, following the game's
-// animations, and looks at it from outside. The responder in the menu gets it too. Does nothing until a script asks.
-// Included by mod.cpp, whose g_api, g_self and Base it uses.
+// shows a mikumikudance model in place of our body, in the menu too. does nothing until a script asks. part of mod.cpp
 namespace models {
 using namespace rig;
 
@@ -13,7 +11,6 @@ static void Log(const char* fmt, ...) {
     g_api->log(g_self, b);
 }
 
-// ---- engine calls -------------------------------------------------------------------------------
 struct alignas(16) Transform {
     Quat rot;
     Vec3 pos;
@@ -51,31 +48,30 @@ static bool IsA(void* o, uint32_t cls) {
            At<void**>(k, off::ClassChain)[depth] == static_cast<char*>(c) + off::ClassChain;
 }
 
-// ---- state --------------------------------------------------------------------------------------
 enum class View3 { Off, Front, Behind };
 static View3 g_want = View3::Off;
 static double g_distance = 260, g_turn = 20;
-static std::wstring g_file;  // the model to show, empty = the game's own body
+static std::wstring g_file;  // empty = the game's own body
 
 struct Body {
-    void* who = nullptr;     // the character everything below belongs to
-    void* source = nullptr;  // mesh whose bones we follow
+    void* who = nullptr;     // everything below belongs to them
+    void* source = nullptr;  // we follow its bones
     uint8_t sourceTick = 0;
-    std::vector<void*> parts;   // body parts that exist right now, refreshed every frame
-    std::vector<void*> hidden;  // the game's body parts we hid
+    std::vector<void*> parts;   // refreshed every frame
+    std::vector<void*> hidden;
     void* mesh = nullptr;
-    int sections = 0;  // sections created on mesh
+    int sections = 0;
     std::unique_ptr<Actor> actor;
     std::wstring loaded, failed;
     double scanAt = 0;
     Keep alive;  // only in the menu
 };
 
-static Body g_mine;                 // the character we play
-static std::vector<Body> g_stands;  // the responders in the menu: the home screen, the lobby and the CHARACTER page
+static Body g_mine;
+static std::vector<Body> g_stands;  // in the menu: the home screen, the lobby and CHARACTER
 static Body* g = &g_mine;           // the one the functions below work on
 static void* g_camera;
-static std::vector<void*> g_shown, g_away;  // parts shown and hidden because we look from outside
+static std::vector<void*> g_shown, g_away;  // because we look from outside
 static double g_outsideAt;
 static uint64_t g_jointNames[JointCount];
 static double g_orbit, g_standsAt;
@@ -92,7 +88,7 @@ static double Now() {
     return double(t.QuadPart) / f.QuadPart;
 }
 
-static void Forget() {  // the objects have gone or belong to another character
+static void Forget() {  // gone, or somebody else's by now
     g_mine = {};
     g_stands.clear();
     g_standsAt = 0;
@@ -103,8 +99,7 @@ static void Forget() {  // the objects have gone or belong to another character
     g_view = View3::Off;
 }
 
-// The models in the models folder of a mod: a folder each, with a .pmd in it. Scripts name one of these; we refuse
-// paths.
+// a folder each, with a .pmd in it. scripts name one, paths are refused
 static std::vector<std::pair<std::string, std::wstring>> List(const std::filesystem::path& mod) {
     std::vector<std::pair<std::string, std::wstring>> r;
     std::error_code e;
@@ -121,7 +116,6 @@ static std::vector<std::pair<std::string, std::wstring>> List(const std::filesys
     return r;
 }
 
-// ---- body ---------------------------------------------------------------------------------------
 static Transform BoneWorld(uint64_t name) {
     Transform t;
     Virt<Transform* (*)(void*, Transform*, uint64_t, uint8_t)>(g->source, off::VtGetSocketTransform)(g->source, &t,
@@ -131,7 +125,7 @@ static Transform BoneWorld(uint64_t name) {
 
 static void Parts(void* comp, std::vector<void*>& out, int depth = 0) {
     if (!comp || depth > 12 || out.size() > 200) return;
-    // In the menu, also the gear that hangs on the responder.
+    // in the menu, also the gear that hangs on them
     if ((g != &g_mine || At<void*>(comp, off::ObjectOuter) == g->who) && IsA(comp, off::SkinnedMeshClass))
         out.push_back(comp);
     const auto kids = At<Array<void*>>(comp, off::AttachChildren);
@@ -197,7 +191,7 @@ static void HideOwnBody(bool hide) {
                 OnlyOwnerSee(p, true);
                 g->hidden.push_back(p);
             }
-    // Hidden meshes may stop animating; the model needs the bones to keep moving.
+    // hidden meshes may stop animating, and we need the bones
     if (g->source && g->sourceTick <= 5) At<uint8_t>(g->source, off::AnimTickOption) = hide ? 0 : g->sourceTick;
 }
 
@@ -326,15 +320,13 @@ static void ShowModel(double dt, bool shown = true) {
     }
 }
 
-// ---- camera -------------------------------------------------------------------------------------
 static void LookThrough(void* actor) {
     void* pc = At<void*>(g->who, off::PawnController);
     if (pc)
         Virt<void (*)(void*, void*, float, uint8_t, float, bool)>(pc, off::VtSetViewTarget)(pc, actor, 0, 0, 0, false);
 }
 
-// The game hides the body and weapons that others see from the player who owns them. From outside we want those, and
-// not the arms made for first person.
+// from outside we want the body the game hides from its owner, and not the first-person arms
 static void AllParts(void* c, std::vector<void*>& out, int depth = 0) {
     if (!c || depth > 12 || out.size() > 500) return;
     if (IsA(c, off::PrimitiveClass)) out.push_back(c);
@@ -359,7 +351,7 @@ static void Outside(bool on) {
         return;
     }
     const auto type = [](void* c) { return At<uint8_t>(c, off::FirstPersonType); };
-    std::set<void*> held{g->who};  // what is in the hands now; the rest stays hidden
+    std::set<void*> held{g->who};  // what is in the hands now, the rest stays hidden
     for (void* c : all)
         if (type(c) == 1 && Seen(c)) held.insert(At<void*>(c, off::ObjectOuter));
     for (void* c : all) {
@@ -425,7 +417,7 @@ static void MoveCamera(double dt) {
                        std::sin(pitch * deg)};
         const Vec3 eye = root.pos + Vec3{0, 0, want == View3::Front ? 5. : 60.};
         Vec3 at = eye - dir * g_distance;
-        // Stay on this side of walls.
+        // stay on this side of walls
         alignas(16) char hit[0x200]{};
         Array<void*> ignore{&g->who, 1, 1};
         const float red[4]{1, 0, 0, 1};
@@ -445,7 +437,6 @@ static void MoveCamera(double dt) {
     }
 }
 
-// ---- the menu -----------------------------------------------------------------------------------
 static void Stand(void* o) {
     if (!At<void*>(o, off::RootComponent) ||
         std::any_of(g_stands.begin(), g_stands.end(), [&](Body& b) { return b.who == o; }))
@@ -455,8 +446,7 @@ static void Stand(void* o) {
     g_stands.back().alive = Keep(o);
 }
 
-// The game lists the actors of a class quickly, but wants one of the same world to start from. We look for that one
-// among all objects, which takes a few milliseconds.
+// listing a class is quick but wants an actor of the same world first. finding that one takes a few ms
 static void FindStands() {
     static double next;
     static const uint64_t level = N("PersistentLevel");
@@ -487,7 +477,6 @@ static void FindStands() {
     reflect::Drop(l.data);
 }
 
-// Every frame at the title screen.
 static void Menu(double dt) {
     if (g_file.empty() && g_stands.empty()) return;
     std::erase_if(g_stands, [](Body& b) { return !b.alive.get(); });
@@ -510,11 +499,10 @@ static void Menu(double dt) {
     g = &g_mine;
 }
 
-// ---- every frame, after the player moved --------------------------------------------------------
 static void Frame(void* c, double dt) {
     void *who, *move;
     if ((g_want == View3::Off && g_view == View3::Off) || !g_api->player(&who, &move) || move != c)
-        return;  // nothing to see in first person, so nothing to do
+        return;  // nothing to see in first person
     if (who != g->who) {
         Forget();
         g->who = who;
@@ -529,7 +517,7 @@ static void Frame(void* c, double dt) {
     MoveCamera(dt);
 }
 
-static void Reset() {  // back to normal at once
+static void Reset() {
     void *who, *move;
     g_want = View3::Off;
     g_file.clear();
@@ -573,4 +561,4 @@ static void Camera(const std::string& where, double distance, double turn) {
     g_distance = std::clamp(distance, 50.0, 2000.0);
     g_turn = std::clamp(turn, -360.0, 360.0);
 }
-}  // namespace models
+}

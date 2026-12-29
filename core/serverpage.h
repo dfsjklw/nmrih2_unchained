@@ -1,5 +1,3 @@
-// The SERVERS tab of the home screen: a sortable table of servers, with the chosen one on the right. HOST turns the
-// same page into maps and server options. Questions about joining open a window like the game's own. Game thread only.
 #pragma once
 
 namespace page::servers {
@@ -31,7 +29,7 @@ static struct {
     double shown = 0;
     std::vector<Field> fixed, fields;
     std::map<void*, int> buttons;
-    std::map<void*, Tile> cards;  // the maps as pictures, and which one is chosen
+    std::map<void*, Tile> cards;
     std::wstring listKey, sideKey, statusText, askKey, progressText;
     std::vector<Late> late;
 } p;
@@ -164,7 +162,7 @@ static void Choose(void* w, bool on) {
     if (std::exchange(i->second.on, on) != on) Ask(w, "SetSelected", on);
 }
 
-// A map as the game shows it when you choose one on HOME: the same button, filled from the same description.
+// the game's own button, filled from its own description
 static void Card(void* to, const std::wstring& name, const std::wstring& path, int n) {
     void* w = Make("W_Button_MapSelection_C");
     void* about = nullptr;
@@ -325,7 +323,6 @@ static void FillSide() {
     Put(p.side, row, {}, Center);
 }
 
-// ---- questions, in a window like the game's own ----
 static void Titled(void* w, const char* set, const std::wstring& t) {
     Say(w, set, t);
     p.late.push_back({w, set, t});
@@ -479,7 +476,7 @@ static void* Build() {
     Show(p.veil, false);
     Place(p.root, p.veil, 0, 0, 0, 0, 0, 0, 1, 1);
     p.over = p.root;
-    return p.root;  // without a parent the game would throw it away
+    return p.root;  // without a parent the game throws it away
 }
 
 static bool Clicked(void* button) {
@@ -501,7 +498,6 @@ static bool Clicked(void* button) {
     return true;
 }
 
-// Shown over whichever of our tabs is open.
 static void Questions(void* root) {
     const auto& s = g_ui.s;
     if (p.over != root) {
@@ -532,7 +528,7 @@ static void Questions(void* root) {
 static void Left() {
     const bool was = std::exchange(p.mods, false);
     if ((std::exchange(p.active, false) || was) && Asking()) Click(ui::No);
-}  // another tab: this cancels any open question
+}  // another tab: forget any open question
 
 static void Tick() {
     auto& s = g_ui.s;
@@ -615,7 +611,7 @@ static void Tick() {
         Say(p.status, "SetText", s.status);
     }
 }
-}  // namespace page::servers
+}
 
 namespace page {
 static bool Open(int id) {
@@ -631,7 +627,7 @@ static bool Open(int id) {
     return true;
 }
 
-// Every frame of the home screen: the row under the mouse follows it.
+// the row under the mouse follows it
 static void Drag() {
     auto& d = drag::g_now;
     if (!d.down && !d.up) return;
@@ -652,7 +648,7 @@ static void Clicked(void* button) {
     const auto i = g.buttons.find(button);
     if (i != g.buttons.end() && !(i->second >= ui::Mod && GetTickCount64() < drag::g_quiet))
         g_clicked.push_back(i->second);
-}  // handled later: a button must survive its own click
+}  // later, a button has to survive its own click
 
 static void Tick() {
     if (!native::g_menu.home || !native::Alive()) {
@@ -699,4 +695,4 @@ static void Tick() {
         if (servers::Asking()) Open(ui::TabServers);  // an answer that came after leaving the tab
     }
 }
-}  // namespace page
+}

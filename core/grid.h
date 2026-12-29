@@ -1,5 +1,3 @@
-// Squares to click on during a match, such as what is in a backpack next to what is in the pockets. Made of the game's
-// own plates, headers and item icons.
 #pragma once
 
 namespace page::grid {
@@ -69,7 +67,7 @@ static bool Find() {
     return true;
 }
 
-static void Mouse(bool on) {  // the pointer, and whether the game or the widgets get the input
+static void Mouse(bool on) {
     void* lib = Part("Default__WidgetBlueprintLibrary");
     auto& flag = At<uint8_t>(w.pc, off::ShowMouseCursor);
     flag = uint8_t(on ? flag | 1 : flag & ~1);
@@ -173,7 +171,7 @@ static bool Clicked(void* button) {
     if (i == w.cells.end() || !chat::g_gridOwner) return false;
     w.clicked.push_back(i->second);
     return true;
-}  // handled later: a button must survive its own click
+}  // later, a button has to survive its own click
 
 static void Close() {
     if (void* o = w.widget) {
@@ -214,4 +212,4 @@ static void Tick() {
     if (fresh || w.shown != chat::g_grid) Fill();
     if (fresh) Mouse(true);
 }
-}  // namespace page::grid
+}

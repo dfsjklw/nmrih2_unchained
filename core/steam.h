@@ -1,4 +1,3 @@
-// Steam: who a player is, and that they own the game.
 #pragma once
 
 static bool Headless();
@@ -6,7 +5,7 @@ static bool Headless();
 namespace steam {
 void SteamAnswer(uint64_t id, int response);
 
-// What Steam said last about each player's ticket. It takes a moment to answer.
+// steam takes a moment to answer
 static std::mutex g_said;
 static std::map<uint64_t, int> g_answers;
 
@@ -22,7 +21,7 @@ struct Result {
     uint64_t owner;
 };
 
-struct Callback {  // layout of Steam's CCallbackBase
+struct Callback {  // layout of steam's CCallbackBase
 
     virtual void Run(void* p) {
         const Result r = *static_cast<Result*>(p);
@@ -58,7 +57,7 @@ static F Fn(const char* n) {
     return m ? reinterpret_cast<F>(GetProcAddress(m, n)) : nullptr;
 }
 #endif
-}  // namespace steam
+}
 
 #include "cloud.h"
 
@@ -86,7 +85,7 @@ static void End(uint64_t id) {
     if (u && f && id) f(u, id);
 }
 
-// Asks Steam whether the ticket is good and its owner has the game. Blocks until it says so.
+// blocks until steam says so
 static bool Begin(const std::string& hex, uint64_t id, const std::function<bool()>& stop) {
     static Callback cb;
     static bool registered;
@@ -109,7 +108,7 @@ static bool Begin(const std::string& hex, uint64_t id, const std::function<bool(
         End(id);
         r = f(u, t.data(), int(t.size()), id);
     }
-    if (r) {  // a bad ticket says nothing about whoever has this ID here already
+    if (r) {  // a bad ticket says nothing about whoever has this id here already
         std::lock_guard l(g_said);
         if (before) g_answers.try_emplace(id, *before);
         return false;
@@ -125,4 +124,4 @@ static bool Begin(const std::string& hex, uint64_t id, const std::function<bool(
     }
     return false;
 }
-}  // namespace steam
+}

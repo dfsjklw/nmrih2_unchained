@@ -1,5 +1,3 @@
-// Things lying in the world, what players carry, and the item wheel. The game's own pickups and inventory do the work;
-// scripts only steer them.
 struct Thing {
     Keep ref;
     int id;
@@ -17,7 +15,7 @@ struct Fresh {
     ULONGLONG until, fall;
 };
 
-static std::vector<Fresh> g_fresh_;  // new ones: the game notes who dropped them a moment later
+static std::vector<Fresh> g_fresh_;  // the game notes who dropped them a moment later
 
 struct Style {
     int side;
@@ -30,7 +28,7 @@ struct Style {
     void* oldIcon = nullptr;
     int oldWeight = 0, tries = 0;
     bool on = false;
-};  // an item dressed up as something else
+};
 
 static std::vector<Style> g_styles;
 
@@ -93,8 +91,8 @@ static std::string DescTitle(void* d) {
     return r;
 }
 
-static void* EngineMemory(size_t bytes) {  // the game frees this itself one day, so it has to come from its own
-                                           // allocator: the text it returns does
+// the game frees this itself one day, so borrow it from the game's own allocator: a text it returns
+static void* EngineMemory(size_t bytes) {
     void* lib = LoadAny(L"/Script/Engine.Default__KismetStringLibrary");
     std::wstring a(bytes / 2 + 8, L'x'), b = L"x";
     Block k;
@@ -107,7 +105,7 @@ static void* EngineMemory(size_t bytes) {  // the game frees this itself one day
 }
 
 static void AddWay(
-    void* o, void* action) {  // a second thing to do with a pickup; the function for picking it up answers this too
+    void* o, void* action) {  // a second thing to do with a pickup. the function for picking it up answers this too
     void* use = At<void*>(o, off::PickupInteract);
     if (!use || !action) return;
     auto& ways = At<Array<void*>>(use, off::InteractWays);
@@ -245,7 +243,7 @@ static std::vector<std::string> Carried(int who) {
     return r;
 }
 
-static void* DescOf(const std::string& name) {  // the game's description of an item, by its name
+static void* DescOf(const std::string& name) {
     static std::map<std::string, Keep> known;
     if (auto i = known.find(name); i != known.end())
         if (void* o = i->second.get()) return o;
@@ -268,7 +266,7 @@ static std::string Plain(const std::string& item) {
     return n.starts_with("ID_") ? n.substr(3) : n;
 }
 
-// An item by its title, what players read on the screen. Only the one that fits.
+// by its title, what players read on the screen. only the one that fits
 static std::string Titled(const std::string& want) {
     static const uint64_t cls = N("KItemDescriptor");
     std::set<std::string> fit;
@@ -396,7 +394,7 @@ static Out ItemAct(int who, const std::string& what, const double* v, const std:
         Block k;
         return Do(o, "K2_DestroyActor", k) ? Out{1} : Out{};
     }
-    if (what == "itemgive") {  // as if the player had used it. An item that does not fit stays at their feet
+    if (what == "itemgive") {  // as if the player had used it. what doesn't fit stays at their feet
         void* c = Find(int(v[0])).character;
         void* root = c ? At<void*>(c, off::RootComponent) : nullptr;
         void* use = At<void*>(o, off::PickupInteract);
@@ -471,7 +469,7 @@ static void hkPickup(void* o, void* f, void* params) {
         }
 }
 
-static void Wheel() {  // closing the wheel on something the game cannot hold in a hand tells the scripts
+static void Wheel() {  // closing the wheel on something nobody can hold in a hand tells the scripts
     static void* chosen;
     static bool open;
     void *c, *m;
@@ -507,8 +505,8 @@ static void ItemFrame() {
     Wheel();
     for (auto& t : g_things)
         if (void* o = t.hidden ? t.ref.get() : nullptr)
-            if (void* root = At<void*>(o, off::RootComponent)) {  // the game lets go of a dropped thing a little later:
-                                                                  // without a floor it would fall out of the world
+            // the game lets go of it a little later, and without a floor it falls out of the world
+            if (void* root = At<void*>(o, off::RootComponent)) {
                 const Vec3 p = At<Vec3>(root, off::ComponentLocation);
                 if (std::hypot(p.x - t.at.x, p.y - t.at.y, p.z - t.at.z) > 1) {
                     const Vec3 at = t.at;

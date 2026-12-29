@@ -1,4 +1,3 @@
-// The small position and frame rate display.
 #pragma once
 #include "../../sdk/overlay.h"
 #include "console.h"
@@ -26,4 +25,4 @@ inline void Draw(Gdiplus::Graphics& g, const Str& corner, float width) {
         i = e + 1;
     }
 }
-}  // namespace con
+}

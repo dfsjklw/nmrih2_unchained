@@ -1,4 +1,3 @@
-// Reads model textures (bmp, png, jpg) with GDI+.
 #pragma once
 #include "../../sdk/overlay.h"
 #include <map>

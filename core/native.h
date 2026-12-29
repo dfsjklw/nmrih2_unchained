@@ -1,9 +1,6 @@
-// Changes to the game's own menus, on its live widgets. DEPLOY on the home screen starts our own match with the map and
-// difficulty picked there. The parts for matchmaking and the live service disappear.
 #pragma once
 
 namespace native {
-// Names by text, looked up once.
 static uint64_t N(const char* text) {
     static std::map<std::string, uint64_t> known;
     auto [it, fresh] = known.try_emplace(text, 0);
@@ -20,7 +17,7 @@ static uint64_t ClassOf(void* o) {
     return c ? NameOf(c) : 0;
 }
 
-// Every live object of the game, until f returns true.
+// until f returns true
 template <class F>
 static void* Each(F f) {
     const int num = At<int>(Base(), off::ObjectCount);
@@ -39,7 +36,7 @@ static void* Each(F f) {
     return nullptr;
 }
 
-// The game names a widget made while playing after its class plus a number. The class's own template has no number.
+// live widgets are named after their class plus a number. the template has no number
 static bool Made(void* o, uint64_t cls) {
     const uint64_t n = NameOf(o);
     return uint32_t(n) == uint32_t(cls) && n >> 32 && ClassOf(o) == cls;
@@ -51,7 +48,7 @@ static bool Inside(void* o, void* parent, int most = 8) {
     return false;
 }
 
-// The game ends when we look up a missing function, so ask first wherever that can happen.
+// looking up a missing function ends the game, so ask first
 static bool Has(void* o, const char* function) {
     const uint64_t n = N(function);
     int most = 64;
@@ -68,8 +65,8 @@ static void Do(void* o, const char* function, void* params) {
         Slot<void (*)(void*, void*, void*)>(o, off::VtProcessEvent)(o, f, params);
 }
 
-// Some maps keep their sky and sun in layers that only players load. A server skips them, and whoever plays and hosts
-// at once is a server too. So their marks are off while the map opens, when the game picks one for the host's graphics.
+// some maps keep their sky and sun in layers only players load. a host is a server too and would skip them, so their
+// marks are off while the map opens
 static std::vector<void*> g_layers;
 
 static void OpenLayers() {
@@ -85,8 +82,8 @@ static void OpenLayers() {
     });
 }
 
-// Everybody else picks their own, so the host's choice stays off the lists the server sends. The game writes those anew
-// whenever a layer changes, and then calls this.
+// the host's pick stays off the lists the server sends, everybody else picks their own. the game writes those anew
+// whenever a layer changes, then calls this
 static std::set<uint64_t> g_hostLayers;  // names
 using ProcessFn = void (*)(void*, void*, void*);
 static ProcessFn oLayersProcess;
@@ -128,8 +125,7 @@ static void CloseLayers() {
     g_layers.clear();
 }
 
-// The "You must sign in" popup of the intro, or nullptr. It means that the login attempt is over: leaving before that
-// crashes the game when the answer comes.
+// once this is up the login attempt is over. leave before that and the answer crashes the game
 static void* Alert() {
     const uint64_t cls = N("W_SimplePopup_C");
     return Each([&](void* o, char*) { return Made(o, cls); });
@@ -137,11 +133,10 @@ static void* Alert() {
 
 static void Hide(void* widget) { Game<void (*)(void*, float)>(off::SetRenderOpacity)(widget, 0.f); }
 
-static bool g_menuFailed;              // we could not change the home screen
-static bool (*g_matchClicked)(void*);  // what we show during a match
-static void (*g_alsoClicked)(void*);   // our tabs, see modpage.h
+static bool g_menuFailed;
+static bool (*g_matchClicked)(void*);
+static void (*g_alsoClicked)(void*);
 
-// ---- home screen ---------------------------------------------------------------------------------
 static struct {
     void* home = nullptr;
     char* item = nullptr;
@@ -151,8 +146,7 @@ static struct {
     std::wstring map;
     int level = -1;
     std::vector<void*> gone, on;
-} g_menu;  // options: the game's own for private lobbies, which hold the map and the difficulty. map, level: what we
-           // chose there
+} g_menu;  // options: the game's own for private lobbies, which hold the map and the difficulty
 
 static ULONGLONG g_looked;
 using ClickFn = void (*)(void*);
@@ -163,7 +157,7 @@ template <int N>
 static void hkClick(void* button) {
     if (button && (button == g_menu.deploy || button == g_menu.solo) && AtTitle()) {
         if (button == g_menu.deploy)
-            g_menu.start = true;  // later: the button must survive its own click
+            g_menu.start = true;  // later, the button has to survive its own click
         else
             Click(ui::HostPublic);
         return;
@@ -177,8 +171,7 @@ static bool Alive() {
     return g_menu.home && At<void*>(g_menu.item, 0) == g_menu.home && !(At<int>(g_menu.item, 8) & off::ObjectDead);
 }
 
-// The social screen and the menu during a match list the assignments too. The game makes them from these templates when
-// they open.
+// the social screen and the menu during a match get made from these templates
 static int NoAssignments() {
     int n = 0;
     const uint64_t panel = N("Panel_WeeklyAssignments");
@@ -236,7 +229,6 @@ static bool Look() {
     return true;
 }
 
-// The path of a map as we know it, from the game's description of it.
 static std::wstring PathOf(void* map) {
     uint8_t p[16]{};
     if (map) Do(map, "GetLevelPath", p);
@@ -244,7 +236,7 @@ static std::wstring PathOf(void* map) {
     return path.substr(0, path.find(L'.'));
 }
 
-// Starts with the last map played. Otherwise the game would choose Power Plant, which sometimes fails to load.
+// or the game picks Power Plant, which likes to not load
 static void ChooseLast() {
     auto& s = g_ui.s;
     if (s.map < 0 || s.map >= int(g_ui.maps.size())) return;
@@ -278,7 +270,7 @@ static void ChooseLast() {
             if (void* text = At<void*>(g_menu.mode, off::PreferenceText)) Do(text, "SetText", name);
         }
     }
-    if (Has(g_menu.options, "Update Map Value")) Do(g_menu.options, "Update Map Value", level);  // the name shown
+    if (Has(g_menu.options, "Update Map Value")) Do(g_menu.options, "Update Map Value", level);
 }
 
 static void Deploy() {
@@ -302,7 +294,6 @@ static void Deploy() {
     Click(ui::HostStart);
 }
 
-// The logo with "Enter to start" in front of the home screen: answered as soon as it is there.
 static void SkipTitle() {
     static void* home;
     static ULONGLONG next, until;
@@ -348,8 +339,8 @@ static void Tick() {
     const auto& s = g_ui.s;
     if (!g_menu.chosen || s.difficulty != g_menu.level ||
         (s.map >= 0 && s.map < int(g_ui.maps.size()) && g_ui.maps[size_t(s.map)].second != g_menu.map))
-        ChooseLast();  // also after another choice on the server page
-    // The game sets these again whenever its matchmaking changes.
+        ChooseLast();
+    // the game sets these again whenever its matchmaking changes
     for (void* w : g_menu.gone) {
         uint8_t p[8]{1};
         Do(w, "SetVisibility", p);
@@ -382,4 +373,4 @@ static void Install() {
     if (!HookSlot(l.vtable, l.offset, l.expected, (void*)hkLayersProcess, (void**)&oLayersProcess))
         Log("map layers are not as expected");
 }
-}  // namespace native
+}

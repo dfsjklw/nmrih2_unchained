@@ -1,5 +1,4 @@
-// A click-through window above the game for mods that draw text. Redraws only when asked, so it costs nothing while
-// idle.
+// a click-through window above the game. redraws only when asked
 #pragma once
 #include <windows.h>
 #include <objidl.h>
@@ -19,8 +18,8 @@ inline HWND GameWindow() {
     return w;
 }
 
-// Runs until the game window closes. Coordinates are for a 1080-pixel-high screen; the area is width x 1080 at the left
-// edge. visible(): anything to show? dirty(): changed since last call? draw(Graphics&).
+// runs until the game window closes. coordinates are for a 1080-pixel-high screen, width x 1080 at the left edge.
+// visible(): anything to show? dirty(): changed since last call? draw(Graphics&)
 template <class Visible, class Dirty, class Draw>
 void Run(HWND game, const wchar_t* cls, int width, Visible visible, Dirty dirty, Draw draw) {
     Gdiplus::GdiplusStartupInput in;
@@ -87,4 +86,4 @@ void Run(HWND game, const wchar_t* cls, int width, Visible visible, Dirty dirty,
         Sleep(want ? 25 : 60);
     }
 }
-}  // namespace overlay
+}

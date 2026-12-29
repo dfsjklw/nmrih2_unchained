@@ -1,5 +1,3 @@
-// Installs and removes mods from the in-game screen: those the player picks. What servers send (share.h)
-// stays separate and consists of scripts and assets. Only the player installs a native mod.
 #pragma once
 #include <filesystem>
 #include <fstream>
@@ -31,8 +29,7 @@ static std::wstring Hash(const fs::path& file) {
     return r;
 }
 
-// A mod is scripts and assets that our own loaders read; a native one has a mod.dll next to its mod.ini. No other
-// programs. Paks go in paks\ and need the same permission, since they can carry the game's own kind of code.
+// paks can carry the game's own kind of code, so they need the same permission as a dll
 static bool IsDll(const std::string& name) {
     return name == "mod.dll" || (std::count(name.begin(), name.end(), '/') == 1 && name.ends_with("/mod.dll"));
 }
@@ -46,8 +43,7 @@ static bool IsPak(std::string name) {
     return name.ends_with(".pak") || name.ends_with(".utoc") || name.ends_with(".ucas");
 }
 
-// The kinds of files a download may have. This is a security rule, so it stays one fixed list that no mod can extend,
-// although only certain mods read some of these.
+// security: one fixed list, and no mod gets to add to it
 static bool Safe(const std::string& name) {
     const std::string file = name.substr(name.rfind('/') + 1);
     if (file.empty() || file == "LICENSE" || file == "README") return true;
@@ -60,7 +56,7 @@ static bool Safe(const std::string& name) {
     return false;
 }
 
-// Reads the zip's table of contents. Empty when it can be a mod, otherwise the reason it fails.
+// empty when it can be a mod, otherwise why not
 static std::wstring Inspect(const fs::path& zip, bool* native = nullptr, bool* pak = nullptr) {
     std::ifstream f(zip, std::ios::binary);
     f.seekg(0, std::ios::end);
@@ -163,7 +159,7 @@ static uint64_t Bytes(const fs::path& dir) {
 constexpr uint64_t kMostUnpacked = 1ull << 30;
 
 static bool Tar(std::wstring cmd,
-                const fs::path& tmp) {  // Windows' own, which also refuses paths that lead out of the folder
+                const fs::path& tmp) {  // windows' own, which also refuses paths that lead out of the folder
     wchar_t sys[MAX_PATH];
     GetSystemDirectoryW(sys, MAX_PATH);
     const std::wstring exe = std::wstring(sys) + L"\\tar.exe";
@@ -198,7 +194,7 @@ static bool InUse(const fs::path& dir) {
     return false;
 }
 
-// Windows refuses to overwrite a file in use but lets us rename it.
+// windows won't overwrite a file in use, but renaming it is fine. sure
 static void Put(const fs::path& from, const fs::path& to) {
     fs::create_directories(to.parent_path());
     if (fs::exists(to)) {
@@ -209,7 +205,7 @@ static void Put(const fs::path& from, const fs::path& to) {
     fs::copy_file(from, to);
 }
 
-// Runs on its own thread. Returns why it failed; sets id on success.
+// own thread. returns why it failed, sets id if it didn't
 static std::wstring Install(const std::wstring& root, const fs::path& zip, std::wstring& id) {
     const fs::path tmp =
         fs::path(root) / (L"tmp-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()));
@@ -217,7 +213,7 @@ static std::wstring Install(const std::wstring& root, const fs::path& zip, std::
     try {
         fs::create_directories(tmp / L"x");
         fs::copy_file(zip, tmp / L"mod.zip");
-        why = Inspect(tmp / L"mod.zip");  // the copy, so it cannot change after the check
+        why = Inspect(tmp / L"mod.zip");  // the copy, so it can't change after the check
         if (why.empty() && !Tar(L"tar -xf mod.zip -C x", tmp)) why = L"Damaged zip";
         if (why.empty() && Bytes(tmp / L"x") > kMostUnpacked) why = L"Too large";
         fs::path from;
@@ -281,4 +277,4 @@ static bool Recycle(const std::wstring& dir) {
     op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
     return !SHFileOperationW(&op) && !fs::exists(dir);
 }
-}  // namespace addon
+}

@@ -1,7 +1,7 @@
-// Mods sent from the host to a player. "test_share <folder>" runs on this PC alone, partly over a made-up slow line;
-// "test_share <folder> 1" to 3 are its parts, which can run side by side; "test_share <folder> <steam_api64.dll> <MB>"
-// measures the way through Steam, from this PC to itself. Steam cuts that short, so the second half makes its two ends
-// talk over the network code, on a line that Steam itself slows down.
+// "test_share <folder>" runs on this pc alone, partly over a made-up slow line. "test_share <folder> 1" to 3 are its
+// parts, which can run side by side. "test_share <folder> <steam_api64.dll> <MB>" measures the way through steam, from
+// this pc to itself. steam cuts that short, so the second half makes its two ends talk over the network code, on a
+// line that steam itself slows down
 #include "../core/steamnet.h"
 #include "../core/share.h"
 #include <cstdio>
@@ -34,8 +34,7 @@ static std::string Noise(size_t n, int seed) {
     return s;
 }
 
-// A line between the two: so many bytes a second towards the player, a delay each way, and a deep queue in front, as in
-// a home router.
+// so many bytes a second towards the player, a delay each way, and a deep queue in front, as in a home router
 struct Line {
     std::atomic<bool> stop{false};
     std::atomic<int> cutAfter{0};
@@ -532,7 +531,7 @@ int main(int argc, char** argv) {
         if (!part || part == (k < 2 ? 2 : 3)) {
             const auto [rate, ms, name] = lines[k];
             bool good = false;
-            for (int tries = 0; tries < 2 && !good; ++tries) {  // a busy PC can spoil one measurement
+            for (int tries = 0; tries < 2 && !good; ++tries) {  // a busy pc can spoil one measurement
                 Line line(base + 4, port, rate, ms);
                 const double s = run(base + 4, name), used = double(line.passed) / s / rate;
                 const double wait = line.sum / std::max(1, int(line.count));

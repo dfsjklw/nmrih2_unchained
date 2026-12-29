@@ -1,5 +1,3 @@
-// Shows messages and menus of mods in the game's own look: a small popup on the left with numbered lines, and plain
-// lines of text below it.
 #pragma once
 
 namespace page::panel {
@@ -59,7 +57,7 @@ static bool Find() {
     return true;
 }
 
-// The helpers of the pages work on their own widgets; lend them ours meanwhile.
+// the page helpers work on their own widgets, so lend them ours
 struct Lend {
     void *home = g.home, *tree = g.tree, *player = g.player;
 
@@ -78,7 +76,7 @@ struct Lend {
     }
 };
 
-// Any small widget of the game, with its contents replaced by ours before it is first drawn.
+// contents get replaced before it's first drawn
 static bool Build(void* player) {
     w.player = player;
     if (!Find()) return false;
@@ -123,8 +121,8 @@ static bool Build(void* player) {
     return true;
 }
 
-// "\1<width> <height> <opacity> [/Game/... picture]": a plain box or a picture in place of words, in pixels of a 1080
-// line screen.
+// "\1<width> <height> <opacity> [/Game/... picture]": a box or a picture in place of words, in pixels of a 1080 line
+// screen
 static void* Picture(const std::wstring& path) {
     if (!path.starts_with(L"/Game/") || path.find(L"..") != path.npos) return nullptr;
     const size_t s = path.rfind(L'/');
@@ -283,7 +281,7 @@ static void Tick() {
     if (w.failed || now < w.next) return;
     void *c, *m;
     void* const pc = !AtTitle() && ApiPlayer(&c, &m) ? At<void*>(c, off::PawnController) : nullptr;
-    // The game's own menus show the pointer, so we hide ours over them.
+    // the game's own menus show the pointer, so hide ours over them
     if (const bool menu = pc && At<uint8_t>(pc, off::ShowMouseCursor) & 1; pc && menu != w.covered) {
         w.covered = menu;
         if (menu) native::NoAssignments();
@@ -305,4 +303,4 @@ static void Tick() {
     Lend lend;
     Fill();
 }
-}  // namespace page::panel
+}

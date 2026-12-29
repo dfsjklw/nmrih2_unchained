@@ -1,2 +1,2 @@
--- From first to last. Names as in GetItems(), or parts of them that fit only one.
+-- first to last. names as in GetItems(), or a part that fits only one
 return { "Handgun_M9A1", "Rifle_MC15", "Melee_Sledge", "Melee_Crowbar" }

@@ -1,4 +1,4 @@
-// docs\scripting.html has every function there is for scripts, and no other.
+// docs\scripting.html has every function there is for scripts, and no other
 #include <cstdio>
 #include <fstream>
 #include <iterator>

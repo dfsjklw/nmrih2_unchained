@@ -1,5 +1,5 @@
-// Files the player must keep. We write the new one whole beside the old one and then swap them, so a crash or a full
-// disk leaves one of the two. The last few versions stay.
+// the new one goes beside the old one, then they swap. a crash or a full disk leaves one of the two. the last few
+// versions stay
 #pragma once
 #include <filesystem>
 #include <fstream>
@@ -39,4 +39,4 @@ inline bool Save(const fs::path& file, const std::string& text, int keep = 5) {
     }
     return MoveFileExW(fresh.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
 }
-}  // namespace disk
+}

@@ -5,7 +5,7 @@ using Microsoft.Win32;
 
 namespace Unchained;
 
-/// <summary>Starts the game, or a server with --server, and nothing else. Shows something only when it cannot.</summary>
+/// <summary>starts the game, or a server with --server. only shows something when it can't</summary>
 static class Program
 {
     const string Title = "NMRiH2: Unchained";
@@ -46,7 +46,7 @@ static class Program
         }
     }
 
-    /// <summary>Prepares the copy without starting it. The result goes to setup.log.</summary>
+    /// <summary>prepares the copy without starting it. the result goes to setup.log</summary>
     static int SetupOnly()
     {
         var log = Path.Combine(Game.Home, "setup.log");

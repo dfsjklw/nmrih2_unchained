@@ -85,7 +85,7 @@ int main(int, char** argv) {
         other.replace(34, other.find('/', 34) - 34, "evil.com");
         Check(refused(other), "nor asks for another place");
     }
-    {  // somebody new, with the game's own tables
+    {
         using namespace backend;
         const fs::path to = dir / "me";
         fs::create_directories(to);
@@ -123,7 +123,7 @@ int main(int, char** argv) {
         Check(who.size() == 16 && Str(b.Look()["data"], "ActiveCharacterId") == who, "the first responder is in use");
         Check(ok(create(1, "Two")) && ok(create(2, "Three")), "two more");
 
-        // Every answer needs at least the fields the official one had. "@" stands for a responder.
+        // at least the fields the official answer had. "@" stands for a responder
         std::string text;
         Value shapes;
         disk::Load(argv[3], text);
@@ -238,7 +238,7 @@ int main(int, char** argv) {
         const std::string made = Str(at(o, {"Data"}), "CharacterId");
         Check(ok(o) && made.size() == 16 && at(own("GetAllCharacters"), {"Data", "Characters"}).items.size() == 3,
               "one is made");
-        {  // somebody with levels, from an older version
+        {  // with levels, from an older version
             Value old = b.Look();
             old["account"]["currentLevel"] = 40;
             for (auto& x : old["characters"].items) x["stats"]["currentLevel"] = 70;
@@ -256,7 +256,7 @@ int main(int, char** argv) {
                       r.Look()["characters"].items[0].Find("stats")->Int("currentLevel") == 70,
                   "older levels are not told, but kept");
         }
-        {  // somebody else on our server
+        {
             const auto login = [&](int n) {
                 b.Answer({"GET", "", "{}", "a.tbsgameservices.io", "/GetResumeAddress?" + kGuest + std::to_string(n)});
             };
@@ -333,7 +333,7 @@ int main(int, char** argv) {
                   !ok(fab("AddUserVirtualCurrency", "{}")) &&
                   !ok(own("AddXpToCharacters", "{\"CharacterId\":\"" + who + "\",\"Xp\":1000000}")),
               "there is no call that gives experience or money");
-        {  // the second copy in the Steam Cloud
+        {
             using Cloud = Backend::Cloud;
             const auto pc = to / "pc", other = to / "other";
             std::string sky, tables, t;

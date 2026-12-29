@@ -149,7 +149,7 @@ AddCommand("load", function(p) local d = LoadData(); p:Print(if d["k\tey"] == "l
     Check(e.Command(1, "!players") && !said.empty(), "other scripts still work afterwards");
     e.Unload();
     Check(e.Count() == 0 && !e.Command(1, "!players"), "unload");
-    {  // Players and zombies
+    {
         fs::remove_all(dir);
         fs::create_directories(dir);
         put("a.luau",
@@ -195,7 +195,7 @@ AddCommand("bad", function(p) p:Hurt(1e30) end))");
         Check(has(log, "out of range") && did.empty(), "absurd numbers are refused");
         e.Unload();
     }
-    {  // The backpack, in a world of a few things on a flat floor
+    {
 
         struct T {
             std::string name;
@@ -431,7 +431,7 @@ AddCommand("bad", function(p) p:Hurt(1e30) end))");
         Check(has(log, "no way out") && has(log, "none true") && has(log, "own mine"), "assets: only the mod's own");
         e.Unload();
     }
-    {  // The demo that ships with the mod
+    {
         fs::remove_all(dir);
         fs::create_directories(dir);
         fs::copy_file(fs::path(argv[2]) / "examples" / "showcase" / "server" / "showcase.luau", dir / "showcase.luau");
@@ -521,7 +521,7 @@ AddCommand("bad", function(p) p:Hurt(1e30) end))");
         Check(clean, "showcase: no script errors");
         e.Unload();
     }
-    {  // Values, entities and what builds on them, with a small world of one door
+    {
         const auto was = e.host;
         fs::remove_all(dir);
         fs::create_directories(dir);
@@ -685,7 +685,7 @@ local deep = {}; deep[1] = deep; Log(`deep {pcall(ToJson, deep)}`); Log(`frozen 
         Check(gone == 1, "hooks end with the script");
         e.host = was;
     }
-    {  // Natives and forwards between scripts
+    {
         fs::remove_all(dir);
         fs::create_directories(dir);
         const auto was = e.host;
@@ -709,7 +709,7 @@ Log(`second {pcall(AddNative, "a.twice", print)}`) Log(`has {HasNative("a.twice"
         e.host = was;
         log.clear();
     }
-    {  // What server scripts do on the screens of those who joined, and the other new helpers
+    {
         fs::remove_all(dir);
         fs::create_directories(dir / "lib");
         fs::create_directories(dir / "scripts");
@@ -858,7 +858,7 @@ On("client_message", f) Log(`off {Off("client_message", f)} {Off("client_message
         title.clear();
         log.clear();
     }
-    {  // Map vote and cheats
+    {
         fs::remove_all(dir);
         fs::create_directories(dir);
         fs::copy_file(fs::path(argv[2]) / "plugins" / "map-vote" / "server" / "map-vote.luau", dir / "v.luau");
@@ -876,7 +876,7 @@ On("client_message", f) Log(`off {Off("client_message", f)} {Off("client_message
         auto wait = [&](double s) {
             for (const double to = clock + s; clock < to; clock += 0.25) e.Tick();
         };
-        std::string more = "kz_x\nFarm", loaded;  // what the other mod has
+        std::string more = "kz_x\nFarm", loaded;
         bool there = true;
         e.host.callNative = [&](const std::string& n, const std::string& t) -> std::optional<std::string> {
             if (!there) return {};
@@ -941,7 +941,7 @@ On("client_message", f) Log(`off {Off("client_message", f)} {Off("client_message
         said.clear();
         e.Picked(owner, old, 0);
         Check(said.empty(), "a closed menu does nothing");
-        {  // with the maps of another mod
+        {
             there = true;
             said.clear();
             map = "Pottsville";
@@ -1001,7 +1001,7 @@ On("client_message", f) Log(`off {Off("client_message", f)} {Off("client_message
         Check(clean, "no script errors");
         e.Unload();
     }
-    {  // the chain of objectives, on a map with three steps: Q_A, Q_B, Q_C
+    {  // three steps: Q_A, Q_B, Q_C
         for (auto& f : fs::directory_iterator(dir))
             if (f.path().extension() == ".luau") fs::remove(f);
         const auto old = e.host.engine;
@@ -1114,7 +1114,7 @@ AddCommand("y", function() Log(`over {two:Fail()} {two.state}`) end))");
         Check(count("unhook") == 2, "chain: a script that goes takes its hooks along");
         e.host.engine = old;
     }
-    {  // A script can cause a reload while it runs.
+    {  // a script can cause a reload while it runs
         for (auto& f : fs::directory_iterator(dir))
             if (f.path().extension() == ".luau") fs::remove(f);
         put("a.luau",

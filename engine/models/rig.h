@@ -1,6 +1,5 @@
-// Loads a MikuMikuDance model (.pmd) and poses it from the positions of the player's bones. It makes no engine calls,
-// so a test can run it alone. Space: centimetres, X forward, Y right, Z up. It reads only bone positions, so
-// differences in bone axes have no effect.
+// poses a mikumikudance model (.pmd) from the positions of the player's bones. never reads their axes. no engine
+// calls. centimetres, X forward, Y right, Z up
 #pragma once
 #include <windows.h>
 #include <algorithm>
@@ -55,7 +54,6 @@ inline Quat Unit(Quat q) {
     return l > 1e-9 ? Quat{q.x / l, q.y / l, q.z / l, q.w / l} : Quat{};
 }
 
-// Shortest rotation taking direction a to b.
 inline Quat Between(Vec3 a, Vec3 b) {
     a = Norm(a);
     b = Norm(b);
@@ -74,7 +72,7 @@ inline Quat Mix(Quat a, Quat b, double t) {
     return Unit({a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t});
 }
 
-// Orientation whose Z is `main` and whose Y is as close to `side` as possible.
+// Z is main, Y as close to side as possible
 inline Quat Frame(Vec3 main, Vec3 side) {
     const Vec3 z = Norm(main), x = Norm(Cross(side, z)), y = Cross(z, x);
     const double tr = x.x + y.y + z.z;
@@ -95,7 +93,6 @@ inline Quat Frame(Vec3 main, Vec3 side) {
     return Unit(q);
 }
 
-// ---- the player's skeleton ----------------------------------------------------------------------
 enum Joint {
     Spine,
     Neck,
@@ -159,7 +156,6 @@ inline Frames BodyFrames(const Pose& p) {
             Frame(shoulders - p[Spine], p[Arm + Side] - p[Arm]), Frame(eyes - p[Head], p[EyeR] - p[EyeL])};
 }
 
-// ---- model --------------------------------------------------------------------------------------
 struct Bone {
     std::wstring name;
     int parent;
@@ -176,7 +172,7 @@ struct Section {
     float color[3];
     std::vector<Vertex> verts;
     std::vector<int> tris;
-};  // linear colour; each face has a copy for either side
+};  // linear. each face has a copy for either side
 
 using Sampler = std::function<bool(const std::string& file, double u, double v, float rgb[3])>;
 
@@ -232,7 +228,7 @@ inline std::optional<Model> LoadPmd(const std::wstring& path, const Sampler& sam
     auto vec = [&] {
         const double x = f32(), y = f32(), z = f32();
         return Vec3{-z, -x, y};
-    };  // MMD: Y up, facing -Z, left at +X
+    };  // mmd: Y up, facing -Z, left at +X
     auto fail = [&](const char* e) {
         error = e;
         return std::nullopt;
@@ -275,10 +271,10 @@ inline std::optional<Model> LoadPmd(const std::wstring& path, const Sampler& sam
         m.sections.push_back({{c[0], c[1], c[2]}, {}, {}});
         return m.sections.back();
     };
-    // Unreal draws the side from which cross(b-a, c-a) points away, so pick the winding from the normals and add the
-    // back face too.
+    // unreal draws the side cross(b-a, c-a) points away from. pick the winding from the normals and add the back face
+    // too
     constexpr size_t kMost = 3000000;
-    size_t made = 0;  // damaged or hostile files must not fill the memory
+    size_t made = 0;  // damaged or hostile files don't get to fill the memory
     auto triangle = [&](Section& s, const Vertex& a, Vertex b, Vertex c) {
         if (Dot(Cross(b.pos - a.pos, c.pos - a.pos), a.normal + b.normal + c.normal) > 0) std::swap(b, c);
         if ((made += 6) > kMost) return;
@@ -295,7 +291,7 @@ inline std::optional<Model> LoadPmd(const std::wstring& path, const Sampler& sam
         for (float& x : c) x = f32();
         const float alpha = f32();
         for (int i = 0; i < 4; ++i) f32();
-        for (float& x : c) x = std::min(1.f, x * 0.6f + f32());  // MMD's default light: diffuse * 0.6 + ambient
+        for (float& x : c) x = std::min(1.f, x * 0.6f + f32());  // mmd's default light: diffuse * 0.6 + ambient
         get(uint8_t{});
         get(uint8_t{});
         const uint32_t n = get(0u);
@@ -304,7 +300,7 @@ inline std::optional<Model> LoadPmd(const std::wstring& path, const Sampler& sam
         tex = tex.substr(0, tex.find('*'));
         float probe[3];
         const bool textured = !tex.empty() && sample && sample(tex, 0.5, 0.5, probe);
-        // There is no usable textured material in the game, so textures become small flat triangles in a few colours.
+        // no usable textured material in the game, so textures become small flat triangles in a few colours
         const int cut = !textured ? 1 : n < 1500 ? 8 : n < 9000 ? 2 : 1;
         for (uint32_t t = 0; t < n && alpha > 0.05f; t += 3) {
             const V *p = &verts[idx[at + t]], *q = &verts[idx[at + t + 1]], *r = &verts[idx[at + t + 2]];
@@ -334,7 +330,7 @@ inline std::optional<Model> LoadPmd(const std::wstring& path, const Sampler& sam
         at += n;
     }
     if (made > kMost) return fail("too detailed");
-    // Joining equal corners again keeps the per-frame work small.
+    // joining equal corners again keeps frames cheap
     for (auto& s : m.sections) {
         std::map<std::array<double, 9>, int> seen;
         std::vector<Vertex> out;
@@ -387,7 +383,6 @@ inline std::optional<Model> LoadPmd(const std::wstring& path, const Sampler& sam
     return m;
 }
 
-// ---- posing -------------------------------------------------------------------------------------
 class Actor {
 public:
     Actor(Model m, const Pose& rest) : model(std::move(m)), rest_(BodyFrames(rest)) {
@@ -446,14 +441,12 @@ public:
         chest_ = model.Find(L"上半身");
     }
 
-    // Poses the model. `g` is relative to the character; root/rootRot place the character in the world so hair can lag
-    // behind.
+    // g is relative to the character. root and rootRot place it in the world, so hair can lag behind
     void Update(const Pose& g, Vec3 root, Quat rootRot, double dt) {
         const Frames now = BodyFrames(g);
         const Quat pelvis = now.pelvis * Conj(rest_.pelvis), chest = now.chest * Conj(rest_.chest),
                    head = now.head * Conj(rest_.head);
         auto R = [&](int b) { return model.bones[b].rest; };
-        // Put the hips where the player's hips are.
         const Vec3 hips = (g[Thigh] + g[Thigh + Side]) * 0.5 + Vec3{0, 0, lift_},
                    myHips = (R(limb_[0].hip) + R(limb_[1].hip)) * 0.5;
         auto fromHips = [&](Vec3 rest) { return hips + Rot(pelvis, rest - myHips) * scale; };
@@ -530,7 +523,7 @@ public:
                 case LowerLeg:
                     q = aim(limb_[s].foot, ankle[s] - p);
                     break;
-                case FootBone: {  // turn with the toes; both feet point forward and slightly down at rest
+                case FootBone: {  // turn with the toes. at rest, forward and slightly down
                     const Vec3 side = Rot(pq, {0, 1, 0});
                     q = Frame(g[Toe + j] - g[Foot + j], side) * Conj(Frame({15.9, 0, -8.6}, {0, 1, 0}));
                     break;
@@ -547,7 +540,6 @@ public:
         }
     }
 
-    // Positions and normals of one section after Update.
     void Skin(const Section& s, std::vector<Vec3>& pos, std::vector<Vec3>& nrm) const {
         pos.resize(s.verts.size());
         nrm.resize(s.verts.size());
@@ -611,8 +603,8 @@ private:
         return Frame(g[Mi1 + j] - g[Hand + j], g[Li1 + j] - g[In1 + j]) * Conj(mine);
     }
 
-    // Twin tails: each bone is a weight on a string. A pull leads it to the styled shape, which mostly hangs straight
-    // down at any tilt of the head. It feels only part of the running speed, so the tails trail at an angle.
+    // twin tails: weights on a string, pulled towards the styled shape. they feel only part of the running speed, so
+    // they trail at an angle
     void Swing(int b, int par, Vec3 root, Quat rootRot, double dt, bool reset, Vec3 moved, Quat head, Vec3 hips) {
         if (par < 0 || kind_[par].k != Hair) return;  // the head holds the first bone
         const Vec3 link = (model.bones[b].rest - model.bones[par].rest) * scale, from = p_[par];
@@ -655,7 +647,7 @@ private:
     bool started_ = false;
 };
 
-// The player's rest pose, for telling "standing straight" from "leaning".
+// rest pose, for telling "standing straight" from "leaning"
 inline const Pose& PlayerRest() {
     static const Pose p{{
         {-5.04, -0.00, 102.61},   // SK_Spine
@@ -710,4 +702,4 @@ inline const Pose& PlayerRest() {
     }};
     return p;
 }
-}  // namespace rig
+}

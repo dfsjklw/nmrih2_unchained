@@ -1,14 +1,12 @@
-// A server without a player on this PC: "NMRiH2 Unchained.exe" --server. The game runs without window, graphics and
-// sound. A console shows what happens and takes commands. Without a console of its own (a service, a control panel) it
-// uses the input and output it started with.
+// no player, window, graphics or sound. without a console of its own it uses whatever input and output it got
 #pragma once
 
 namespace dedicated {
 static bool g_on;
-static std::mutex& g_lines = *new std::mutex;  // stays alive until the program ends, and the thread below with it
+static std::mutex& g_lines = *new std::mutex;  // leaked on purpose, the thread below lives till the program ends
 static HANDLE g_out;
 static bool g_terminal;
-static std::string g_waiting;  // a separate thread writes this: a console blocks its writer while somebody selects text
+static std::string g_waiting;  // own thread: selecting text in a console blocks whoever writes to it
 static std::atomic<bool> g_leaving{false};
 
 static void Put(const std::string& s) {
@@ -22,7 +20,7 @@ static void Put(const std::string& s) {
 
 static void Show(const char* line) {
     std::string s = line;
-    std::erase_if(s, [](char c) { return static_cast<unsigned char>(c) < 32 && c != '\t'; });  // names of players too
+    std::erase_if(s, [](char c) { return static_cast<unsigned char>(c) < 32 && c != '\t'; });  // player names too
     s += "\r\n";
     std::lock_guard l(g_lines);
     if (g_waiting.size() < (1 << 20)) g_waiting += s;
@@ -52,7 +50,7 @@ static void Leave() {
     page::Ask(lib, "QuitGame", World(), static_cast<void*>(nullptr), uint8_t(0), false);
 }
 
-// The game may be stuck, or too early in its start to answer.
+// the game may be stuck, or too early to answer
 static DWORD WINAPI Insist(LPVOID) {
     Sleep(15000);
     TerminateProcess(GetCurrentProcess(), 0);
@@ -67,7 +65,7 @@ static void AskToLeave() {
         TerminateProcess(GetCurrentProcess(), 0);
 }
 
-static Client* Who(const std::wstring& t) {  // by number, Steam ID or name
+static Client* Who(const std::wstring& t) {
     const std::wstring want = menu::Lower(t);
     Client* found = nullptr;
     for (auto& c : g_clients) {
@@ -143,14 +141,14 @@ static void Line(const std::string& utf8) {
 
 static BOOL WINAPI Closing(DWORD) {
     AskToLeave();
-    Sleep(4500);  // Windows ends the program once this returns, or after 5 seconds
+    Sleep(4500);  // windows ends us once this returns, or after 5 seconds
     return TRUE;
 }
 
-// Windows tells the last handler first, and one in the game would end the process on the spot.
+// the last handler gets called first, and one in the game would end it on the spot
 static void Catch() {
     if (!g_terminal) return;
-    SetConsoleCtrlHandler(nullptr, FALSE);  // Ctrl+C may have been off for whoever started this
+    SetConsoleCtrlHandler(nullptr, FALSE);  // whoever started us may have turned ctrl+c off
     SetConsoleCtrlHandler(Closing, FALSE);
     SetConsoleCtrlHandler(Closing, TRUE);
 }
@@ -212,7 +210,7 @@ static void Title() {
     if (t != last) SetConsoleTitleW((last = t).c_str());
 }
 
-// The game's settings take the limit off again when they load, and then an empty server keeps three cores busy.
+// the game's settings undo the limit when they load, and then an empty server eats three cores
 static void Limit() {
     static void* world;
     static ULONGLONG at;
@@ -231,7 +229,7 @@ static void Limit() {
     bridge::output = Say;
 }
 
-// Opens the server with the HOST settings once the menu settles, and again if the game ends up there.
+// again if the game ends up back there
 static void Tick() {
     static ULONGLONG since, next;
     if (!g_on || g_leaving) return;
@@ -262,4 +260,4 @@ static void Tick() {
     std::wstring why;
     if (!OpenServer(why)) Say(L"Cannot host: " + (why.empty() ? L"the map did not open" : why));
 }
-}  // namespace dedicated
+}

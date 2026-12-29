@@ -1,5 +1,4 @@
-// Commands, binds and aliases. Pure logic; mod.cpp registers the commands with the game and does the typing in its own
-// console.
+// no game in here, mod.cpp does that part
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -37,7 +36,6 @@ struct Var {
     Str help;
 };
 
-// Key names for bind.
 inline const std::vector<std::pair<Str, int>>& Keys() {
     static const std::vector<std::pair<Str, int>> k = [] {
         std::vector<std::pair<Str, int>> v{
@@ -80,7 +78,7 @@ inline Str KeyName(int vk) {
     return L"?";
 }
 
-// "a b; c" is two commands. Quotes keep spaces and semicolons together, // starts a comment.
+// "a b; c" is two commands. quotes keep spaces and semicolons together, // starts a comment
 inline std::vector<Args> Split(const Str& line) {
     std::vector<Args> out(1);
     Str cur;
@@ -130,8 +128,8 @@ public:
     std::map<Str, Str> aliases;
     std::function<void(const Str&)> printed = [](const Str&) {};
     std::function<std::optional<Str>(const Str&)> readFile = [](const Str&) { return std::optional<Str>{}; };
-    std::function<void()> changed = [] {};                                       // binds, aliases or variables to save
-    std::function<bool(const Args&)> other = [](const Args&) { return false; };  // anything we do not know
+    std::function<void()> changed = [] {};
+    std::function<bool(const Args&)> other = [](const Args&) { return false; };  // anything we don't know
     std::function<bool(int)> reserved = [](int) { return false; };
 
     Console() {
@@ -292,7 +290,6 @@ public:
         if (!other(a)) Print(L"Unknown command \"" + a[0] + L"\"");
     }
 
-    // Everything config.cfg needs to bring this state back.
     Str Save() const {
         Str s = L"// Written by Unchained. Put your own commands in autoexec.cfg.\r\nunbindall\r\n";
         for (auto& [k, v] : binds) s += L"bind \"" + KeyName(k) + L"\" \"" + v + L"\"\r\n";
@@ -307,4 +304,4 @@ private:
     bool stopped_ = false;
 };
 
-}  // namespace con
+}

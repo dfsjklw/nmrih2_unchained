@@ -1,5 +1,4 @@
-// Runs the Luau scripts of every mod that is on: those in server\ while hosting, those in client\ always,
-// those in shared\ while hosting and on servers that have the same mod. See docs\scripting.html.
+// server\ while hosting, client\ always, shared\ while hosting and on servers with the same mod
 #include <set>
 #include <windows.h>
 #include <shlwapi.h>
@@ -15,7 +14,7 @@
 #include "../models/rig.h"
 #include "../models/texture.h"
 
-extern char* Unchained_Image;  // the game; tests point it at a stand-in
+extern char* Unchained_Image;  // the game, or the stand-in of the tests
 
 namespace feature_scripting {
 
@@ -89,8 +88,8 @@ static std::vector<std::pair<std::string, std::string>> MapList() {
     return r;
 }
 
-static bool Map(const std::string& name) {  // a name from the list, or a /Game path. Opened on the next tick: a script
-                                            // must not lose its level while it runs
+// a name from the list, or a /Game path. next tick, a script must not lose its level while it runs
+static bool Map(const std::string& name) {
     std::string path = name;
     if (!name.starts_with("/Game/")) {
         path.clear();
@@ -143,7 +142,7 @@ static void DropMenu() {
     }
 }
 
-static std::set<std::string> g_natives;  // that server scripts have: C++ mods can call these too
+static std::set<std::string> g_natives;  // c++ mods can call these too
 
 static const char* CallScript(const char* name, const char* text) {
     static std::string r;
@@ -153,7 +152,7 @@ static const char* CallScript(const char* name, const char* text) {
     return r.c_str();
 }
 
-static std::set<std::string> g_given[2];  // notes of server scripts, of client scripts: gone when they stop
+static std::set<std::string> g_given[2];  // of server scripts, of client scripts. gone when they stop
 
 static void Clear(int side) {
     std::erase_if(reflect::g_taps, [&](auto& t) { return t.side == side; });
@@ -232,7 +231,7 @@ static void LoadClient() {
     g_client.Load(Sources(L"client", g_api->joined()));
 }
 
-// Every line can make every script work, so nobody gets to write without end: 4 a second, 12 at once.
+// every line can make every script work, so 4 a second, 12 at once
 static std::map<int, std::pair<double, ULONGLONG>> g_lines;
 
 static bool ChatAllowed(int id) {
@@ -247,7 +246,7 @@ static bool ChatAllowed(int id) {
 
 static bool g_reload = false;
 
-// For scripts too, so !reload is none of these.
+// for scripts too, so !reload is none of these
 static bool ScriptCommand(const std::string& s) { return (g_host && g_engine.Command(1, s)) || g_client.Command(1, s); }
 
 static bool Chat(const wchar_t* t) {
@@ -430,7 +429,7 @@ bool Load(const UnchainedApi* api, void* self) {
     }
     g_client.host.setCvar = [set = h.setCvar](const std::string& n, double d) {
         return !g_api->joined() && set(n, d);
-    };  // what a server sent must not change the player's own settings
+    };  // a server doesn't get to change the player's own settings
     for (int side : {0, 1})
         (side ? g_client : g_engine).host.engine = [side](const std::string& what, int id, const std::string& name,
                                                           const std::vector<script::Value>& a) {
@@ -579,4 +578,4 @@ bool Event(int event, intptr_t arg) {
     }
     return false;
 }
-}  // namespace feature_scripting
+}

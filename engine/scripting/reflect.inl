@@ -1,7 +1,5 @@
-// Anything in the world, for scripts: reads and changes properties, calls functions, finds, makes and removes things,
-// and hears of the game's own calls. Everything goes by the names and types the game describes itself, and we check
-// every value against its type. A script can upset the game but stays inside it. We refuse everything about accounts,
-// sign-in, saves, other servers, the console and files, on any object.
+// names and types come from the game itself, and every value gets checked. a script can upset the game but not leave
+// it. accounts, sign-in, saves, other servers, the console and files are off limits on any object
 using script::Value;
 
 namespace reflect {
@@ -30,7 +28,6 @@ static Value Bad(const std::string& why) {
 
 static uint64_t Name(const std::string& s) { return Limited(s); }
 
-// ---- what is off limits ----
 static bool Has(const std::string& text, std::initializer_list<const char*> words) {
     const std::string l = Lower(text);
     for (auto* w : words)
@@ -81,7 +78,6 @@ static bool ClosedMember(uint64_t name) {
     return i->second;
 }
 
-// ---- types ----
 static void* Parent(void* c) { return At<void*>(c, off::StructSuper); }
 
 static bool ChildOf(void* c, void* of) {
@@ -237,7 +233,6 @@ static std::string TypeText(void* p) {
     }
 }
 
-// ---- things scripts hold on to, by number ----
 static std::vector<Keep> g_things;
 static std::unordered_map<void*, int> g_numbers;
 
@@ -285,7 +280,6 @@ static bool Living(void* o) {
     return false;
 }  // part of the running level
 
-// ---- classes and assets by name ----
 static void* ClassBy(const std::string& name) {
     if (name.starts_with("/")) {
         if (!name.starts_with("/Game/")) return nullptr;
@@ -317,7 +311,6 @@ static void* ClassBy(const std::string& name) {
     return nullptr;
 }
 
-// ---- values, from and to the game's memory ----
 struct Quat4 {
     double x, y, z, w;
 };
@@ -570,7 +563,7 @@ static Value ReadAt(void* p, char* at, int deep = 0) {
     }
 }
 
-// Frees what a value holds. Use it only for memory that we filled here or got from a call we made.
+// only for memory that we filled here or got from a call we made
 static void Free(void* p, char* at, int deep = 0) {
     if (deep > 4) return;
     switch (KindOf(p)) {
@@ -856,7 +849,7 @@ static std::string WriteAt(void* p, char* at, const Value& v, int deep) {
     }
 }
 
-// "Health", "Supplies.NormalSupplies", "Slots[2]": the property, and where it is.
+// "Health", "Supplies.NormalSupplies", "Slots[2]"
 struct Spot {
     void* prop = nullptr;
     char* at = nullptr;
@@ -920,7 +913,6 @@ static Spot Walk(void* o, const std::string& path) {
     return r;
 }
 
-// ---- calls ----
 static bool Input(void* p) {
     const uint64_t f = Flags(p);
     return f & kParm && !(f & kReturn) && (!(f & kOut) || f & (kConst | kRef));
@@ -1002,7 +994,7 @@ static Value Invoke(void* o, void* f, const std::vector<Value>& args,
     return out;
 }
 
-// On somebody else's server a script may only change how things look and sound for the player here.
+// on somebody else's server, only how things look and sound for the player here
 static bool Cosmetic(void* o, const std::string& fn) {
     void* c = At<void*>(o, off::ObjectClass);
     for (auto* n :
@@ -1023,7 +1015,7 @@ static bool Cosmetic(void* o, const std::string& fn) {
     return looks.count(fn) != 0;
 }
 
-static bool ToOwner(void* cls, uint32_t flags) {  // server telling the owner's game about one of their parts
+static bool ToOwner(void* cls, uint32_t flags) {  // the server telling the owner's game about one of their parts
     return Hosting() && (flags & kToClient) == kToClient &&
            (ChildOf(cls, N("ActorComponent")) || ChildOf(cls, N("KNetworkedObject")));
 }
@@ -1035,7 +1027,7 @@ static bool Pure(void* f) {
            n.starts_with("Has");
 }
 
-// The game's own helpers that take a world in place of a thing. This list is complete.
+// take a world in place of a thing. these and no others
 static void* Helper(const std::string& name, void** f) {
     static const std::map<std::string, std::pair<const wchar_t*, std::set<std::string>>> all{
         {"GameplayStatics",
@@ -1073,7 +1065,7 @@ static void* Helper(const std::string& name, void** f) {
     return *f ? lib : nullptr;
 }
 
-static const std::set<std::string>& Powers() {  // developer commands of the game that concern the match
+static const std::set<std::string>& Powers() {  // only those that concern the match
     static const std::set<std::string> all{"Cheat_GiveAmmo",
                                            "Cheat_InfiniteAmmo",
                                            "Cheat_InfiniteStamina",
@@ -1114,7 +1106,6 @@ static const std::set<std::string>& Powers() {  // developer commands of the gam
     return all;
 }
 
-// ---- hearing of the game's calls ----
 struct Tap {
     int id, side;
     uint64_t fn, cls;
@@ -1270,7 +1261,6 @@ static Value Listen(int side, const std::string& cls, const std::string& fn) {
     return Whole(g_taps.back().id);
 }
 
-// ---- what scripts ask for ----
 static Value Actors(void* cls, const Vec3* near_, double radius) {
     Value v;
     v.kind = Value::List;
@@ -1393,7 +1383,7 @@ static Value Ask(int side, const std::string& op, int id, const std::string& nam
         }
         return Actors(c, nullptr, 0);
     }
-    if (op == "findcomponents") {  // wherever they are, by looking through everything there is
+    if (op == "findcomponents") {  // looks through everything there is
         Value v;
         v.kind = Value::List;
         void* c = ClassBy(name);
@@ -1617,4 +1607,4 @@ static Value Ask(int side, const std::string& op, int id, const std::string& nam
     }
     return Bad("cannot " + op);
 }
-}  // namespace reflect
+}

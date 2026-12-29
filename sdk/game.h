@@ -1,5 +1,5 @@
-// Offsets for NMRiH2-Win64-Shipping.exe, Steam build 27282489 (file version Plague+546650).
-// RVAs change with every game patch. The DLL checks all of these before touching anything.
+// offsets for NMRiH2-Win64-Shipping.exe, Steam build 27282489 (file version Plague+546650). RVAs change with every
+// game patch. the dll checks all of these before touching anything
 #pragma once
 #include <cstdint>
 
@@ -199,4 +199,4 @@ constexpr int UpdatedComponent = 0xc0, Velocity = 0xd8, CharacterOwner = 0x1a0, 
 // ACharacter / AActor
 constexpr int LocalRole = 0x170, JumpFlags = 0x460 /* &8 = bPressedJump */, JumpKeyHoldTime = 0x464,
               Mobility = 0x1ab /* USceneComponent */;
-}  // namespace off
+}

@@ -1,4 +1,3 @@
-// KICK and BAN for the host, in the small menu that the game's scoreboard opens for a player.
 #pragma once
 
 namespace page::pause {
@@ -18,7 +17,7 @@ static struct {
     ULONGLONG next = 0;
 } w;
 
-// The game makes new scoreboards when the menu opens.
+// the game makes new ones when the menu opens
 static void Find() {
     w.boards.clear();
     const uint64_t board = N("W_Scoreboard_C"), library = N("Default__WidgetBlueprintLibrary");
@@ -66,7 +65,7 @@ static bool Clicked(void* button) {
             return true;
         }
     return false;
-}  // handled later: a button must survive its own click
+}  // later, a button has to survive its own click
 
 static void Tick() {
     const int chosen = std::exchange(w.chosen, 0);
@@ -87,7 +86,7 @@ static void Tick() {
         void* const row = popup ? At<void*>(board, off::BoardRow) : nullptr;
         if (!row) continue;
         if (chosen) {
-            Ask(board, "ResetSelectedPlayer");  // closes the menu
+            Ask(board, "ResetSelectedPlayer");
             return;
         }
         if (popup != static_cast<void*>(w.popup) || row != w.row) {
@@ -100,4 +99,4 @@ static void Tick() {
     w.popup = nullptr;
     w.row = nullptr;
 }
-}  // namespace page::pause
+}

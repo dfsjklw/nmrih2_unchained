@@ -1,4 +1,3 @@
-// Calling the engine: functions by address or slot, and its texts.
 #pragma once
 
 template <class F>
@@ -34,7 +33,7 @@ static std::wstring FromF(const FString* s) {
 }
 
 static void SetF(FString* s,
-                 const std::wstring& t) {  // the engine frees it, so it must come from the engine's allocator
+                 const std::wstring& t) {  // the engine frees it, so it has to come from its allocator
     auto* p = static_cast<wchar_t*>(Game<void* (*)(size_t)>(off::Malloc)((t.size() + 1) * 2));
     if (!p) return;
     memcpy(p, t.c_str(), (t.size() + 1) * 2);
@@ -42,7 +41,7 @@ static void SetF(FString* s,
     *s = {p, int(t.size()) + 1, int(t.size()) + 1};
 }
 
-struct FTextValue {  // an engine text, released at the end
+struct FTextValue {
     void* data = nullptr;
     void* flags = nullptr;
 
@@ -59,10 +58,10 @@ struct FTextValue {  // an engine text, released at the end
     FTextValue& operator=(const FTextValue&) = delete;
 };
 
-// Work from other threads that the game window does.
+// work from other threads, done by the game window
 static constexpr UINT kRun = WM_APP + 0x55b;
 
-// An error in a thread would close the game.
+// an error in a thread would close the game
 template <class F>
 static void Background(F f) {
     std::thread([f = std::move(f)]() mutable {

@@ -1,8 +1,7 @@
-// What mods need and which mods exclude each other: Requires, Conflicts and Unchained in mod.ini. Game thread only.
 #pragma once
 
 namespace needs {
-static constexpr const wchar_t* kUnchained = L"1.3.1";  // of this program. Mods ask for it with "Unchained=1.0"
+static constexpr const wchar_t* kUnchained = L"1.3.1";  // mods ask for it with "Unchained=1.0"
 
 static bool GoodId(const std::wstring& id) { return std::regex_match(id, std::wregex(L"[a-z0-9][a-z0-9_-]{0,40}")); }
 
@@ -22,7 +21,7 @@ static int Compare(const std::wstring& a, const std::wstring& b) {  // 1.10 is n
     return 0;
 }
 
-// "some-library >= 1.2, other-mod". False when the syntax is wrong.
+// "some-library >= 1.2, other-mod". false when it's nonsense
 static bool Read(const std::wstring& text, std::vector<Need>& to, bool versions) {
     static const std::wregex one(L"\\s*([a-z0-9][a-z0-9_-]{0,40})\\s*(?:>=\\s*([0-9.]+)\\s*)?");
     if (text.find_first_not_of(L" \t") == text.npos) return true;
@@ -58,7 +57,7 @@ static bool Fits(const Need& n, const Mod* m) {
     return m && m->error.empty() && !m->removed && (n.least.empty() || Compare(m->version, n.least) >= 0);
 }
 
-// The mod after everything it needs. Gives the reason when something is missing.
+// gives the reason when something is missing
 static bool Gather(Mod& m, std::vector<Mod*>& all, std::vector<Mod*>& seen, std::wstring& why) {
     if (Has(seen, m)) return true;
     seen.push_back(&m);
@@ -93,7 +92,7 @@ static std::wstring Lacks(Mod& m) {
     return why;
 }
 
-// Everything in loading order: that of the list, with each mod after the ones it needs.
+// order of the list, but each mod after the ones it needs
 static std::vector<Mod*> Ordered() {
     std::vector<Mod*> all, seen;
     const std::function<void(Mod&)> add = [&](Mod& m) {
@@ -107,7 +106,6 @@ static std::vector<Mod*> Ordered() {
     return all;
 }
 
-// The mods that would stop working without these.
 static std::vector<Mod*> Leaning(const std::vector<Mod*>& on) {
     std::vector<Mod*> r;
     for (auto* m : Ordered())
@@ -118,4 +116,4 @@ static std::vector<Mod*> Leaning(const std::vector<Mod*>& on) {
             r.push_back(m);
     return r;
 }
-}  // namespace needs
+}

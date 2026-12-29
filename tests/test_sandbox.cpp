@@ -1,5 +1,5 @@
-// Scripts that try to do harm: the engine may stop them, and must survive without a crash, a hang, full memory or a
-// full disk. "1" to "4" runs a quarter, a number above that is a seed for the last.
+// scripts that try to do harm. no crash, hang, full memory or full disk allowed. "1" to "4" runs a quarter, a number
+// above that is a seed for the last
 #include "../engine/scripting/script.h"
 #include <random>
 using namespace script;
@@ -285,7 +285,6 @@ int main(int argc, char** argv) {
                  "100 do s = s .. string.rep('x', i) end end)"},
     };
     const std::vector<std::pair<const char*, std::string>> text = {
-        // for the compiler
         {"bytecode", std::string("\x06\x03\x01\x00\x00\x00", 6) + Rep("\xff", 200)},
         {"zeros", std::string(5000, 0)},
         {"noise",

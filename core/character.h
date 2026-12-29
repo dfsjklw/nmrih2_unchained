@@ -1,5 +1,3 @@
-// The CHARACTER page with everything unlocked. The skill picker lists all skills instead of three, and the page leaves
-// out levels and credits.
 #pragma once
 
 namespace character {
@@ -11,7 +9,7 @@ struct List {
     int num, max;
 };
 
-// The picker fills as many buttons as it has and hides the rest, so it gets more of them, in a list that scrolls.
+// the picker fills as many buttons as it has, so give it more
 static bool Extend(void* picker) {
     using namespace page;
     void* const panel = At<void*>(picker, off::PickerPanel);
@@ -37,7 +35,7 @@ static bool Extend(void* picker) {
     void* const text =
         native::Each([&](void* o, char*) { return native::NameOf(o) == about && native::Inside(o, picker, 2); });
     if (text) Show(text, false);
-    Ask(At<void*>(picker, off::PickerReroll), "RemoveFromParent");  // there are no others
+    Ask(At<void*>(picker, off::PickerReroll), "RemoveFromParent");
     void* const old = buttons.data;
     buttons = {all, n, int(want)};
     Game<void (*)(void*)>(off::Free)(old);
@@ -53,24 +51,21 @@ static void* Find(const char* cls) {
     });
 }
 
-// The game asks for the retirement rank, which here only gives the number of open gear slots. We skip the part of the
-// game's start that sets it.
+// the retirement rank only gates gear slots here, so skip that bit of startup
 static void AskRank() {
     const uint64_t name = native::N("KBackendPlayer_Client");
     void* const player = native::Each([&](void* o, char*) { return native::Made(o, name); });
-    void* nobody[2]{};  // an empty callback: the answer goes to nobody
+    void* nobody[2]{};  // nobody's listening
     if (player) Game<void (*)(void*, void*)>(off::QueryRetirement)(player, nobody);
 }
 
-// Whether a widget is part of a page of this class.
 static bool On(void* widget, uint64_t page) {
     void* const tree = native::Outer(widget);
     void* const owner = tree ? native::Outer(tree) : nullptr;
     return owner && (native::ClassOf(owner) == page || native::NameOf(owner) == page);
 }
 
-// Levels, ranks, credits and what counts towards them: the game's widgets for that, wherever they are. We also hide the
-// ones the game copies new widgets from, so an occasional look is enough.
+// new widgets get copied from some of these, so a look now and then does it
 static void HideProgress() {
     using native::N;
     static const uint64_t loss = N("CommonTextBlock_73"), loadout = N("W_Character_Customization_LoadoutLayer_C");
@@ -97,11 +92,10 @@ static void HideProgress() {
                                           N("Text_CurrentAccountLevel"),
                                           N("W_MatchXPRatingWidget"),
                                           N("Text_LevelRequirement_Assigned")};
-    // By page: "Purchased and Equipped Loadout Items ... will be removed on Responder death", the reward for retiring,
-    // "The Skill Pool displays ... both locked and unlocked skills" and the space for skill levels.
+    // losing gear on death, the reward for retiring, the skill pool text, and the space for skill levels
     static const uint64_t pool = N("W_Skill_Catalog_C"), difficulty = N("W_DifficultyPreferenceOptionDetails_C"),
                           frame = N("SizeBox_0");
-    // The game shows these two again by itself, so what is in them goes.
+    // it brings these two back on its own, so empty them
     static const uint64_t display = N("W_DifficultyDisplay_C"), level = N("W_AccountLevel_New_C");
     static const std::map<uint64_t, uint64_t> parts{{N("SB_Rewards"), difficulty},
                                                     {N("Recommendation"), difficulty},
@@ -120,7 +114,7 @@ static void HideProgress() {
     native::Each([&](void* o, char*) {
         if (At<int>(o, off::ObjectFlags) & 0x10) return false;  // a class's own
         const uint64_t name = native::NameOf(o);
-        if (guard::g_keeper) {  // only what is wrong whoever keeps them
+        if (guard::g_keeper) {
             if (name == loss && On(o, loadout)) found.push_back(o);
             return false;
         }
@@ -138,7 +132,7 @@ static void HideProgress() {
 
     struct Size {
         float value;
-        int rule;  // 0: as large as what is in it
+        int rule;  // 0: as large as what's in it
     };
 
     for (void* o : empty)
@@ -151,7 +145,7 @@ static void HideProgress() {
             page::Show(o, false);
 }
 
-// The game lets a responder retire from level 99 on, and here nobody has a level.
+// the game wants level 99 to retire. nobody has levels
 static void hkMayRetire(void* character, void* frame, bool* answer) {
     if (auto& code = At<uint8_t*>(frame, off::FrameCode)) ++code;  // past the end of the parameters
     *answer = !At<bool>(character, off::CharacterRetired);
@@ -168,7 +162,6 @@ static void AllowRetiring() {
         Log("retiring is not available");
 }
 
-// The window that asks keeps only the question.
 static void TrimRetiring() {
     using native::N;
     static const uint64_t window = N("W_CharacterRetirement_Popup_C"), frame = N("SizeBox_1");
@@ -221,4 +214,4 @@ static void Tick() {
         if (Extend(picker)) Log("skill picker extended");
     }
 }
-}  // namespace character
+}

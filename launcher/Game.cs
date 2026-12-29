@@ -5,14 +5,14 @@ using Microsoft.Win32;
 
 namespace Unchained;
 
-/// <summary>The modded copy of the game. The Steam install is only ever read.</summary>
+/// <summary>the steam install is only ever read</summary>
 static class Game
 {
     const uint PeTimestamp = 0xbd057602;  // build 27282489, as in sdk\game.h
     const string Exe = "NMRiH2-Win64-Shipping.exe";
     const string Binaries = @"NMRiH2\Binaries\Win64";
 
-    /// <summary>Big, read-only data that we link to.</summary>
+    /// <summary>big and read-only, so linked</summary>
     static readonly string[] Linked = ["Engine", @"NMRiH2\Content", @"NMRiH2\Plugins"];
 
     public static readonly string Home = Path.GetDirectoryName(Environment.ProcessPath)!;
@@ -56,7 +56,7 @@ static class Game
         foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Exe)))
             using (p)
                 try { running |= Same(p.MainModule!.FileName, ours); }
-                catch { /* it has exited, or Windows keeps us from inspecting it */ }
+                catch { /* it has exited, or windows won't let us look */ }
         return running;
     }
 
@@ -96,7 +96,7 @@ static class Game
     {
         foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
         {
-            // Skips a dsound.dll of another mod and the databases disassemblers leave behind.
+            // skips the dsound.dll of another mod and what disassemblers leave behind
             if (Regex.IsMatch(Path.GetFileName(file), @"\.(id[0-9b]|nam|til|i64)$|^dsound\.dll$", RegexOptions.IgnoreCase)) continue;
             var to = Path.Combine(Bin, Path.GetRelativePath(from, file));
             var (theirs, ours) = (new FileInfo(file), new FileInfo(to));
@@ -113,16 +113,15 @@ static class Game
         foreach (var file in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
             Install(file, Path.Combine(to, Path.GetRelativePath(from, file)));
 
-        // Every script in these folders runs, so one that a new version no longer has must go.
+        // every script in these folders runs, so the ones we dropped have to go
         foreach (var part in new[] { "client", "server", "shared" })
             if (Directory.Exists(Path.Combine(to, part)))
                 foreach (var file in Directory.GetFiles(Path.Combine(to, part), "*.luau"))
                     if (!File.Exists(Path.Combine(from, part, Path.GetFileName(file)))) File.Delete(file);
 
-        if (Ini.Get(Config, "Mods", id) == "") Ini.Set(Config, "Mods", id, "0");  // the game starts as it is; mods are a choice
+        if (Ini.Get(Config, "Mods", id) == "") Ini.Set(Config, "Mods", id, "0");  // off at first, mods are a choice
     }
 
-    /// <summary>The copy has settings of its own, which start as those of the normal game.</summary>
     static void CopyGraphicsSettings()
     {
         const string settings = @"Saved\Config\Windows";
@@ -133,8 +132,7 @@ static class Game
         File.Copy(from, Path.Combine(to, "GameUserSettings.ini"));
     }
 
-    /// <summary>Windows refuses to overwrite a loaded DLL but lets us rename it, so this works while the game is
-    /// open.</summary>
+    /// <summary>windows won't overwrite a loaded dll but lets us rename it, so this works while the game is open</summary>
     static void Install(string from, string to)
     {
         var folder = Path.GetDirectoryName(to)!;
@@ -160,7 +158,7 @@ static class Game
             if (d.LinkTarget is { } t && Same(t, target)) return;
             d.Delete();  // removes the link only
         }
-        // As variables with late expansion, so cmd leaves a % or & in a folder's name alone.
+        // as variables with late expansion, so cmd leaves a % or & in a folder's name alone
         var mklink = new ProcessStartInfo("cmd.exe", "/d /v:on /c mklink /J \"!UNCHAINED_LINK!\" \"!UNCHAINED_TARGET!\"") { CreateNoWindow = true, UseShellExecute = false };
         mklink.Environment["UNCHAINED_LINK"] = link;
         mklink.Environment["UNCHAINED_TARGET"] = target;
@@ -172,10 +170,10 @@ static class Game
     public static void Play(bool noMods, bool server = false)
     {
         var s = new ProcessStartInfo(Path.Combine(Bin, Exe)) { WorkingDirectory = Bin, UseShellExecute = false };
-        // The game's own switches: without Easy Anti-Cheat, without the splash picture.
+        // no easy anti-cheat, no splash picture
         s.Arguments = $"-NoEAC -NOSPLASH -UserDir=\"{Dir.Replace('\\', '/')}/UserData/\"";
         if (server) s.Arguments += " -UnchainedServer -nullrhi -nosound -unattended";
-        // Same variables Steam sets itself. Without them the game asks Steam to start the normal install.
+        // what steam sets itself. without them the game asks steam to start the normal install
         s.Environment["SteamAppId"] = s.Environment["SteamGameId"] = "292000";
         if (noMods) s.Environment["UNCHAINED_NO_MODS"] = "1";
         Process.Start(s)?.Dispose();

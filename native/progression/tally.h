@@ -1,4 +1,4 @@
-// Counts what this PC saw the player do in a match. It ignores the experience and levels a server reports.
+// only what this pc saw. the xp and levels a server reports don't count
 #pragma once
 #include "rewards.h"
 #include "xp.h"
@@ -22,8 +22,7 @@ struct Seen {
 
 class Tally {
 public:
-    // Now and then during a match. Returns true once per match, when it is over for this player: m is then what they
-    // did.
+    // true once per match, when it is over for this player
     bool See(const Seen& s, uint64_t now, xp::Match& m) {
         bool left = false;
         if (s.world != world_ || s.map != map_) {
@@ -44,7 +43,7 @@ public:
                 old_.insert(d);  // done before joining: not theirs
                 continue;
             }
-            // Nobody plays faster than this. A server that finishes everything at once has to wait for it.
+            // nobody plays faster than this. a server that finishes everything at once can wait
             if (all_.size() >= 3 + (now - start_) / 30000) break;
             all_.insert(d);
             if (s.alive || s.extracted) alive_.insert(d);
@@ -70,7 +69,7 @@ public:
         return true;
     }
 
-    // As it stands. After the end too, until the next level.
+    // works after the end too, until the next level
     xp::Match Now() const {
         const bool out = extracted_ && !early_;
         xp::Match m;
@@ -90,7 +89,7 @@ public:
 
     bool Counts() const { return start_ != 0; }
 
-    // Something was done, and Finish has not given it out yet.
+    // something was done, and Finish hasn't given it out yet
     bool Due() const { return start_ && !given_ && !all_.empty(); }
 
 private:
@@ -103,4 +102,4 @@ private:
     int difficulty_ = 1, cap_ = 0;
     bool high_ = false, extracted_ = false, early_ = false, over_ = false, given_ = false;
 };
-}  // namespace tally
+}

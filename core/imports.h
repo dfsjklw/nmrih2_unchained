@@ -1,4 +1,4 @@
-// Replaces functions the game takes from other DLLs, found by name, so this works in any version of the game.
+// by name, so any version of the game works
 #pragma once
 #include <windows.h>
 #include <shlwapi.h>
@@ -34,14 +34,13 @@ static bool Replace(char* base, const char* dll, const char* name, void* fn) {
         for (auto* m = reinterpret_cast<IMAGE_DELAYLOAD_DESCRIPTOR*>(base + d.VirtualAddress); m->DllNameRVA; ++m)
             if (!_stricmp(base + m->DllNameRVA, dll))
                 walk(m->ImportNameTableRVA,
-                     m->ImportAddressTableRVA);  // the game looks those up on first use; ours is there already
+                     m->ImportAddressTableRVA);  // looked up on first use, so ours is there already
     return done;
 }
-}  // namespace imports
+}
 
-// Crashes of the modded game are our business. The game starts Unreal's CrashReportClient.exe, which sends to Torn
-// Banner's account at BugSplat, so we stop that program from running. The game still says that it crashed, and writes
-// its own notes to game\UserData\Saved\Crashes.
+// crashes of a modded game are our mess, so CrashReportClient.exe doesn't get to tell torn banner. the game's own
+// notes still land in game\UserData\Saved\Crashes
 namespace crashes {
 static std::atomic<int> g_kept{0};
 static decltype(&CreateProcessW) oCreateProcess;
@@ -69,4 +68,4 @@ static bool Keep(char* base) {
         GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "CreateProcessW"));
     return oCreateProcess && imports::Replace(base, "KERNEL32.dll", "CreateProcessW", (void*)hkCreateProcess);
 }
-}  // namespace crashes
+}

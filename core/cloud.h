@@ -1,5 +1,4 @@
-// The player's Steam account and their Steam Cloud space for this game. C++ mods that keep a save of their own include
-// this too, after a steam::Fn that finds a function of steam_api64.dll.
+// c++ mods with a save of their own include this too, after a steam::Fn that finds functions of steam_api64.dll
 #pragma once
 #include "backend.h"
 
@@ -24,9 +23,8 @@ static std::string Name() {
     return c.empty() ? "Player" : c;
 }
 
-// The player's Steam Cloud space for this game. Steam uploads it when the game closes.
 namespace cloud {
-static constexpr int kMost = 512 * 1024;  // the game has 1 MB, and its own saves are in there too
+static constexpr int kMost = 512 * 1024;  // 1 MB in total, and the game's own saves live there too
 
 static void* Storage() {
     auto f = Fn<void* (*)()>("SteamAPI_SteamRemoteStorage_v016");
@@ -60,5 +58,5 @@ static bool Write(const char* file, const std::string& text) {
     auto write = Fn<bool (*)(void*, const char*, const void*, int)>("SteamAPI_ISteamRemoteStorage_FileWrite");
     return s && write && text.size() <= size_t(kMost) && write(s, file, text.data(), int(text.size()));
 }
-}  // namespace cloud
-}  // namespace steam
+}
+}

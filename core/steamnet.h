@@ -1,7 +1,5 @@
-// Servers reached through Steam: no ports to open, and addresses stay hidden. A server is "steam.<id of its host>". A
-// tunnel carries both halves of our normal traffic, the info port (TCP) and the game (UDP). At each end they come out
-// on this PC only, so the game and net.h see an ordinary connection. Steam lobbies list the servers and hold what the
-// info port would say. Runs on its own thread.
+// a server is "steam.<id of its host>". a tunnel carries the info port (tcp) and the game (udp) and comes out on this
+// pc at both ends, so the game sees an ordinary connection. lobbies are the server list. own thread
 #pragma once
 #include "net.h"
 #include <condition_variable>
@@ -24,7 +22,6 @@ inline uint64_t Id(const std::string& host) {
     return strtoull(host.c_str() + 6, nullptr, 10);
 }
 
-// ---- Steam, as laid out in its SDK 1.57 --------------------------------------------------------
 #pragma pack(push, 1)
 
 struct Identity {
@@ -84,7 +81,7 @@ static_assert(sizeof(Identity) == 136 && sizeof(Status) == 696 && offsetof(Statu
 
 enum { Unreliable = 1, Reliable = 9, StateConnecting = 1, StateConnected = 3, StateClosed = 4 };
 
-// The game shuts Steam down when it closes. All our calls must end before that.
+// the game shuts steam down when it closes, so be done before that
 inline std::atomic<bool> g_off{false};
 inline std::atomic<int> g_inside{0};
 
@@ -124,7 +121,7 @@ inline void Warm() {
     if (void* u = Utils()) Call<int>("SteamAPI_ISteamNetworkingUtils_InitRelayNetworkAccess", 0, u);
 }  // takes a few seconds, so start it early
 
-// The answer to a question put to Steam: 1 it is there, 0 not yet, -1 it failed.
+// 1 it is there, 0 not yet, -1 it failed
 template <class T>
 int Answer(uint64_t call, int kind, T& out) {
     void* u = Part("SteamAPI_SteamUtils_v010");
@@ -138,14 +135,13 @@ int Answer(uint64_t call, int kind, T& out) {
                : -1;
 }
 
-// ---- the list ------------------------------------------------------------------------------------
 struct Found {
     uint64_t id = 0;
     Info info;
     bool part = false;
-};  // part: the server has more to say than fits here, so ask it before joining
+};  // part: it doesn't all fit here, so ask the server before joining
 
-constexpr size_t kMostText = 7000;  // Steam keeps 8192 bytes for a whole lobby
+constexpr size_t kMostText = 7000;  // steam keeps 8192 bytes for a whole lobby
 
 inline std::string Brief(Info i, bool& part) {
     std::string s = Pack(Write(i));
@@ -192,7 +188,7 @@ inline std::vector<Found> List(ULONGLONG ms = 8000) {  // blocks
         while (Call<float>("SteamAPI_ISteamNetworkingUtils_GetLocalPingLocation", -1.f, u, &at) < 0 &&
                GetTickCount64() < most && !g_off)
             Sleep(50);
-    }  // Steam works out pings from our location
+    }  // steam works out pings from our location
     for (uint32_t i = 0; i < n.count && i < 200; ++i) {  // strangers wrote all of it
         const uint64_t lobby = Call<uint64_t>("SteamAPI_ISteamMatchmaking_GetLobbyByIndex", 0, l, int(i));
         if (!lobby) continue;
@@ -219,11 +215,10 @@ inline std::vector<Found> List(ULONGLONG ms = 8000) {  // blocks
     return r;
 }
 
-// ---- the tunnel ----------------------------------------------------------------------------------
 class Tunnel {
 public:
-    std::function<bool(uint64_t)> allow;  // who may connect to our server; called on the tunnel's thread
-    std::function<Info()> info;           // what the list says; the same
+    std::function<bool(uint64_t)> allow;  // who may connect to our server. called on the tunnel's thread
+    std::function<Info()> info;           // what the list says. same thread
     std::function<void(const char*)> log;
 
     ~Tunnel() { Stop(); }
@@ -247,14 +242,14 @@ public:
 
     bool Listed() const { return shown_; }
 
-    // The Steam account behind one of our own connections to the info port, or nothing if it came another way.
+    // nothing if it came another way
     uint64_t Who(int port) {
         std::lock_guard l(m_);
         const auto i = who_.find(port);
         return i == who_.end() ? 0 : i->second;
     }
 
-    // Blocks until we reach the server. Returns the port on this PC that leads there, or 0.
+    // blocks. returns the port on this pc that leads there, or 0
     int Reach(uint64_t id, ULONGLONG ms = 15000) {
         if (!Sockets() || !id) return 0;
         auto w = std::make_shared<Wish>();
@@ -286,14 +281,14 @@ private:
         Data,
         End,
         Fresh
-    };  // the first byte; then for the middle three the number of the stream
+    };  // the first byte, then for the middle three the number of the stream
 
     struct Stream {
         Socket s;
         std::string out, held;
         bool closing = false, over = false;
         int port = 0;
-    };  // held: Steam had no room for it yet; over: our end has finished, the other must still hear
+    };  // held: steam had no room for it yet. over: our end is done, the other still has to hear
 
     struct Peer {
         uint32_t handle = 0;
@@ -358,9 +353,9 @@ private:
     }
 
     static std::vector<Option>
-    Options() {  // 24, 25: how long to wait; 9: bytes that may queue for sending; 10, 11: bytes a second, of which
-                 // Steam uses the lower one after the first loss (share.h slows itself down); 104: allow only Steam's
-                 // relays; 201: the callback
+    // 24, 25: how long to wait. 9: bytes that may queue. 10, 11: bytes a second, steam takes the lower one after the
+    // first loss. 104: only steam's relays. 201: the callback
+    Options() {
         std::vector<Option> o;
         for (auto [k, v] : {std::pair{24, 12000}, {25, 15000}, {9, 2 << 20}, {10, 4 << 20}, {11, 16 << 20}, {104, 0}}) {
             Option x{};
@@ -401,7 +396,7 @@ private:
         return getsockname(s, reinterpret_cast<sockaddr*>(&a), &n) ? 0 : ntohs(a.sin_port);
     }
 
-    enum { Sent = 1, Full = 25 };  // Steam's own numbers
+    enum { Sent = 1, Full = 25 };  // steam's own numbers
 
     static int Post(Peer& p, Kind k, uint16_t stream, const char* data, size_t n) {
         char b[3 + 16384];
@@ -456,9 +451,9 @@ private:
         }
     }
 
-    bool Local(Peer& p) {  // our end of the way to a server: the same port number for both halves
+    bool Local(Peer& p) {  // the same port number for both halves
         for (int i = 0; i < 300;
-             ++i) {  // Windows keeps whole ranges for itself, often for one half only, so neighbours are no use
+             ++i) {  // windows keeps whole ranges for itself, often for one half only, so neighbours are no use
             uint16_t r = 0;
             BCryptGenRandom(nullptr, reinterpret_cast<uint8_t*>(&r), 2, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
             p.port = 20000 + r % 29000;
@@ -622,7 +617,7 @@ private:
         for (uint16_t id : gone) Forget(p, id);
     }
 
-    void Serve(bool on, int port) {  // starts and stops taking players
+    void Serve(bool on, int port) {
         void* so = Sockets();
         if (on && !listen_) {
             Warm();
@@ -686,7 +681,7 @@ private:
             leave();
             lobbyAt_ = now;
             return;
-        }  // Steam was away for a while
+        }  // steam was away for a while
         bool part = false;
         const std::string text = Brief(info(), part);
         std::map<std::string, std::string> say{
@@ -747,7 +742,7 @@ private:
         }
     }
 
-    void Grant() {  // gives whoever waits in Reach the port once the way is open
+    void Grant() {  // wakes whoever waits in Reach
         std::vector<std::shared_ptr<Wish>> w;
         {
             std::lock_guard l(m_);
@@ -850,9 +845,9 @@ private:
                     Sleep(1);
                 else
                     WSAPoll(f.data(), ULONG(f.size()), 1);
-            }  // Steam offers nothing to wait on, hence the short nap
+            }  // steam offers nothing to wait on, so nap
         }
         if (quick) timeEndPeriod(1);
     }
 };
-}  // namespace p2p
+}

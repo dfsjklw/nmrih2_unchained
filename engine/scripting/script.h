@@ -1,7 +1,5 @@
-// Runs the scripts (.luau) of mods. It knows nothing about the game: everything goes through Host. Each script has its
-// own VM, with limits on memory and time, and has no access to files, processes or the network. prelude.inl,
-// library.inl and more.inl make what it can use, all read-only. We always compile scripts here from their text: Luau is
-// safe against any text, while made-up bytecode can break it.
+// each script has its own vm, limits on memory and time, and no files, processes or network. always compiled from text
+// here: luau survives any text, made-up bytecode breaks it
 #pragma once
 #include <algorithm>
 #include <chrono>
@@ -23,7 +21,7 @@
 #include <luacode.h>
 
 namespace script {
-// One step of a player's walking or falling, before the game works out the new velocity. cm and seconds.
+// before the game works out the new velocity. cm and seconds
 struct Step {
     int id;
     bool mine, ground, landed, jump, duck;
@@ -36,8 +34,7 @@ struct Client {
     bool host, admin;
 };
 
-// Any value between a script and the game. An Object is a number the game side gave out; who is the player or zombie it
-// is, if any.
+// Object: a number the game side gave out. who: the player or zombie it is, if any
 struct Value {
     enum Kind : char { Null, Bool, Int, Float, Text, Vec, Object, List, Table, Error } kind = Null;
 
@@ -61,34 +58,33 @@ struct Host {
     std::function<bool(const std::string&, double*)> getCvar;
     std::function<bool(const std::string&, double)> setCvar;
     std::function<double()> now;
-    // Everything about characters. Who: a player's id, or below zero for a zombie. An empty result means it failed.
+    // who: a player's id, or below zero for a zombie. empty = failed
     std::function<std::vector<double>(int who, const std::string& what, const double* abc, const std::string& text)>
         act;
     std::function<std::vector<std::string>()> items;
     std::function<std::vector<std::string>()> maps;
-    std::function<void(const std::string& name, const std::string& help)> added;  // a command, for the console
+    std::function<void(const std::string& name, const std::string& help)> added;
     std::function<bool(const std::string&)> cheat;
     std::function<void(const void* owner, int id, const std::string& title, const std::vector<std::string>& items)>
-        menu;  // for the player at this computer; no title closes it
+        menu;  // for the player here. no title closes it
     std::function<void(const void* owner, int id, const std::vector<std::string>& cells)>
-        grid;  // the same with squares: "#12 Title" starts a group of 12, then names of items. Nothing closes it
-    std::function<void(const std::string&)> want;  // a script listens to this event
+        grid;  // "#12 Title" starts a group of 12, then names of items. nothing closes it
+    std::function<void(const std::string&)> want;
     std::function<void(const std::string& what, double)> physics;
     std::function<void(const std::string& name, const std::string* text)> share;
-    std::function<const char*(const std::string& name)> shared;  // texts for other scripts and mods
-    // Natives and forwards. addNative: false if another script or mod has that name.
+    std::function<const char*(const std::string& name)> shared;
+    // addNative: false if the name is taken
     std::function<bool(const std::string& name)> addNative, hasNative;
     std::function<std::optional<std::string>(const std::string& name, const std::string& text)> callNative;
     std::function<void(const std::string& name, const std::string& text)> forward;
     std::function<void(const std::string& name, const std::string& text, double x, double y, double size, int rgb)>
         hud;  // no text removes it
-    // For client scripts: the models in the mod's folder, showing one on the player (none: their own body), and the
-    // camera.
+    // for client scripts: the mod's models, showing one on the player (none: their own body), and the camera
     std::function<std::vector<std::string>(const std::filesystem::path& mod)> models;
     std::function<bool(const std::filesystem::path& mod, const std::string&)> model;
     std::function<void(const std::string& where, double distance, double turn)> camera;
-    // Items: name or title of one, or what a player carries (a line each); another look for one of the game's items; a
-    // line of chat from the player here.
+    // name or title of an item, or what a player carries (a line each). another look for an item. a line of chat from
+    // the player here
     std::function<std::string(int id, const std::string& what)> text;
     std::function<void(const std::string& item, const std::string& name, const std::string& text,
                        const std::string& icon, const std::string& model, const std::string& hold, double kg)>
@@ -97,7 +93,7 @@ struct Host {
     std::function<bool(const std::string& text)> answer;  // from a client script to the server
     std::function<void(int id, const std::string& text)>
         mail;  // from a server script to the client scripts of a player, 0 = everybody
-    // Things in the world by the game's own names: see reflect.inl. The script gets an Error as an error.
+    // by the game's own names, see reflect.inl. an Error becomes an error in the script
     std::function<Value(const std::string& what, int id, const std::string& name, const std::vector<Value>& args)>
         engine;
     bool client = false;  // client scripts run for one player, on their own computer
@@ -123,7 +119,7 @@ public:
     std::string name;
     bool ok = false;
 
-    // side: "client" and "shared" scripts keep their data apart from a server script of the same name.
+    // side: "client" and "shared" scripts keep their data apart from a server script of the same name
     Plugin(Host& h, std::filesystem::path data, const std::string& side = {})
         : host(h), data_(std::move(data)), shared_(side == "shared"), side_(side == "server" ? "" : side) {}
 
@@ -132,7 +128,7 @@ public:
         if (vm) lua_close(vm);
     }
 
-    // Something it called switches scripts off: it finishes what it is doing and then hears nothing more.
+    // something it called switched it off. it finishes what it's doing, then hears nothing more
     void Retire() { ok = false; }
 
     bool Busy() const { return depth_ > 0; }
@@ -172,7 +168,7 @@ public:
         return ok = good;
     }
 
-    // What the script says to something that happened: true stops it.
+    // true stops it
     bool Fire(const std::string& event, int id, const std::string& text) {
         return Yes("fire", [&](lua_State* L) {
             Push(L, event);
@@ -291,7 +287,7 @@ public:
         return out;
     }
 
-    // Both change the velocity and return true, or leave it to the game.
+    // true = we changed the velocity, else the game does
     bool Move(Step& s) {
         bool used = false;
         Run(
@@ -342,7 +338,7 @@ private:
     int table_ = 0, fault_ = 0, own_ = 0, libraries_ = 0, errors_ = 0;
     std::vector<int> taps_;
     std::set<std::string> names_[4];
-    int depth_ = 0;  // a script can hurt somebody, which calls the script again: that shares the time of the first call
+    int depth_ = 0;  // hurting somebody can call the script again. that's still the time of the first call
     std::chrono::steady_clock::time_point until_;
     uint64_t look_ = 0;
     int looks_ = 0;
@@ -369,9 +365,8 @@ private:
         return r;
     }
 
-    // Luau comes here at every turn of a loop, every call, and every step of a text search. We read the clock only now
-    // and then. A single long wait means the whole game stood still, so we stop a script only after seeing it run many
-    // times.
+    // every loop, call and text search step lands here, so look at the clock only now and then. one long wait means
+    // the whole game stood still, so stop a script only after seeing it run many times
     static void Interrupt(lua_State* L, int gc) {
         if (gc >= 0) return;
         auto& p = Self(L);
@@ -396,7 +391,7 @@ private:
         }
     }
 
-    // Call Luau only inside one of these: running out of memory anywhere else would end the game.
+    // call luau only inside one of these. running out of memory anywhere else ends the game
     template <class F>
     static bool Guard(lua_State* L, F f) {
         const int s = lua_cpcall(
@@ -440,7 +435,7 @@ private:
         return r;
     }
 
-    void Line(const std::string& s) {  // 40 a second, which keeps a script from filling the disk
+    void Line(const std::string& s) {  // 40 a second, or a script fills the disk
         const auto now = std::chrono::steady_clock::now();
         lines_ = std::min(400.0, lines_ + std::chrono::duration<double>(now - logged_).count() * 40);
         logged_ = now;
@@ -568,7 +563,6 @@ private:
         }
     }
 
-    // ---- what natives read and give back ----
     static Plugin& Self(lua_State* L) { return *static_cast<Plugin*>(lua_callbacks(L)->userdata); }
 
     static void Push(lua_State* L, const std::string& s) { lua_pushlstring(L, s.data(), s.size()); }
@@ -639,7 +633,7 @@ private:
     }
 
     static void PushValue(lua_State* L,
-                          const Value& x) {  // an empty place in a list is false, which keeps the length of the list
+                          const Value& x) {  // an empty place is false, which keeps the length of the list
         luaL_checkstack(L, 8, nullptr);
         const auto host = [&](const char* fn) {
             lua_getref(L, Self(L).table_);
@@ -780,8 +774,7 @@ private:
         return ToValue(L, i, room);
     }
 
-    // ---- natives ----
-    // find and split with a time limit: they compare every place of one text with the other.
+    // find and split with a time limit: they compare every place of one text with the other
     static int FSearch(lua_State* L) {
         const int n = lua_gettop(L);
         if (n >= 2 && lua_type(L, 1) == LUA_TSTRING && lua_type(L, 2) == LUA_TSTRING && lua_objlen(L, 2) > 64 &&
@@ -793,8 +786,7 @@ private:
         return lua_gettop(L);
     }
 
-    // Logs an error with the line of the script it came from. Also what xpcall calls, so the whole stack is still
-    // there.
+    // xpcall calls this too, so the whole stack is still there
     static int FFault(lua_State* L) {
         auto& p = Self(L);
         if (p.spent_ && std::exchange(p.told_, true)) return 0;
@@ -1104,7 +1096,7 @@ private:
         return 0;
     }
 
-    // act(who, what, a, b, c, text): nil when it failed, a number, or a list.
+    // act(who, what, a, b, c, text): nil when it failed, a number, or a list
     static int FDo(lua_State* L) {
         double abc[3]{};
         for (int i = 0; i < 3; ++i)
@@ -1177,7 +1169,7 @@ private:
         return Bool(L, f && f(Str(L, 1).substr(0, 1000)));
     }
 
-    // require("name"): the code of lib\name.luau in the script's own mod, with the globals of the script.
+    // require("name"): lib\name.luau of the script's own mod, with the script's globals
     static int FLibrary(lua_State* L) {
         auto& p = Self(L);
         const std::string n = Str(L, 1);
@@ -1282,7 +1274,7 @@ private:
         return 1;
     }
 
-    // A text file from the assets folder of the script's own mod: a plain name, no folders.
+    // plain names only, no folders
     static int FAsset(lua_State* L) {
         const std::string n = Str(L, 1);
         bool plain = !n.empty() && n.size() < 80 && n[0] != '.' && n.back() != '.';
@@ -1350,7 +1342,7 @@ private:
 
     static int FSetCvar(lua_State* L) { return Bool(L, Self(L).host.setCvar(Str(L, 1), Num(L, 2))); }
 
-    // Saved as "key <tab> type <tab> value" lines. Tables and lists as JSON.
+    // "key <tab> type <tab> value" lines. tables and lists as json
     static std::string Esc(const std::string& s) {
         std::string r;
         for (char c : s)
@@ -1483,7 +1475,7 @@ public:
     };
 
     Host host;
-    std::string builtin;  // a script of our own that always runs first
+    std::string builtin;  // always runs first
     static constexpr size_t kMaxScript = 400 << 10;
 
     void Load(const std::vector<Source>& mods) {
@@ -1518,8 +1510,8 @@ public:
         }
     }
 
-    // A script can cause this while it runs, so one that is busy stays in memory until the next tick. Moving the list
-    // keeps it valid for the loops below that are walking it.
+    // a script can cause this while it runs, so a busy one stays until the next tick. moving the list keeps it valid
+    // for the loops below
     void Unload() {
         for (auto& p : plugins) p->Retire();
         if (std::any_of(plugins.begin(), plugins.end(), [](auto& p) { return p->Busy(); }))
@@ -1609,7 +1601,7 @@ public:
             }
     }
 
-    // "!slap bob" or "/slap bob"; with bare also "slap bob".
+    // "!slap bob" or "/slap bob". with bare also "slap bob"
     bool Command(int client, std::string text, bool bare = false) {
         if (text.starts_with("!") || text.starts_with("/"))
             text.erase(0, 1);
@@ -1629,4 +1621,4 @@ private:
     std::vector<std::unique_ptr<Plugin>> plugins;
     std::vector<std::vector<std::unique_ptr<Plugin>>> retired;
 };
-}  // namespace script
+}

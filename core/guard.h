@@ -1,5 +1,5 @@
-// Keeps the game off the publisher's service. We answer everything it would ask there from the local save on this PC
-// (backend.h). If that fails, the question goes to a closed port. Crash reports always go to a closed port.
+// the publisher's service never hears from us. backend.h answers, and if it can't, a closed port does. crash reports
+// always get the closed port
 #pragma once
 
 namespace guard {
@@ -7,11 +7,11 @@ namespace guard {
 #define UNCHAINED_CLOUD_FILE "unchained_responders.json"
 #endif
 static backend::Backend g_save;
-static void* g_keeper;                 // the mod that answers for the player's responders
-static std::atomic<ULONGLONG> g_hold;  // until then the game's first question waits for the mods to load
-static std::atomic<bool> g_asked;      // the game has answers now, and keeps them until it closes
+static void* g_keeper;
+static std::atomic<ULONGLONG> g_hold;  // the game's first question waits here till the mods are loaded
+static std::atomic<bool> g_asked;      // it has answers now, and keeps them till it closes
 static local::Service* g_local;
-static int g_arriving = -1;  // game thread: whose login the game is busy with, 0 for the host
+static int g_arriving = -1;  // whose login the game is busy with, 0 for the host
 using SetUrlFn = void (*)(void*, const FString*);
 static SetUrlFn oSetUrl;
 
@@ -63,7 +63,7 @@ static void OpenSave(const std::wstring& folder) {
 
 static bool Keep(void* mod, const char* (*answer)(const char*, const char*)) {
     if (g_asked) return false;
-    if (!answer && g_keeper == mod) {  // it cannot after all
+    if (!answer && g_keeper == mod) {
         g_save.other = nullptr;
         g_keeper = nullptr;
     }
@@ -81,4 +81,4 @@ static bool Install() {
     const auto& s = off::SetRequestUrl;
     return HookSlot(s.vtable, s.offset, s.expected, (void*)hkSetUrl, (void**)&oSetUrl);
 }
-}  // namespace guard
+}

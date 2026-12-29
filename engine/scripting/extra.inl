@@ -1,8 +1,7 @@
-// Lines through the world, effects, sounds, keys, what flies through the air, and steering zombies. We call the game's
-// functions by the names of their parameters, which we read from the game, so this file works with any layout.
+// parameters go by name, read from the game, so any layout works
 #pragma warning(suppress : 4324)  // padding
 
-// The game ends itself when we ask for a function that an object lacks, so look first.
+// asking for a function an object lacks ends the game, so look first
 static void* Function(void* o, const char* name) {
     const uint64_t n = N(name);
     for (void* c = o ? At<void*>(o, off::ObjectClass) : nullptr; c; c = At<void*>(c, off::StructSuper))
@@ -155,7 +154,7 @@ static Out Extra(int who, const std::string& what, const double* v, const std::s
         g_boxes.push_back(Keep(made));
         return {double(g_boxes.size())};
     }
-    if (what == "sound") {  // the game's own sound events, at a place or on the player here
+    if (what == "sound") {
         void* e = Asset(text);
         void* lib = Library(L"/Script/AkAudio.Default__AkGameplayStatics");
         if (!e || !lib) return {};
@@ -168,7 +167,7 @@ static Out Extra(int who, const std::string& what, const double* v, const std::s
         return k.run() ? Out{1} : Out{};
     }
     if (what ==
-        "key") {  // held down, as far as the game itself hears of it: false while somebody types or is in a menu
+        "key") {  // as far as the game hears of it: false while somebody types or is in a menu
         void* me = Me();
         void* pc = me ? At<void*>(me, off::PawnController) : nullptr;
         if (!pc || text.empty() || text.size() > 30) return {};
@@ -177,7 +176,7 @@ static Out Extra(int who, const std::string& what, const double* v, const std::s
         return {k.run() && k.get<bool>("ReturnValue") ? 1. : 0.};
     }
     if (what ==
-        "fade") {  // the whole screen in one colour, from one strength to another: works for players who joined too
+        "fade") {  // one colour, from one strength to another. works for players who joined too
         void* me = who > 0 && g_host ? Find(who).character : Me();
         void* pc = me ? At<void*>(me, off::PawnController) : nullptr;
         unsigned rgb = 0;
@@ -225,8 +224,7 @@ static Out Extra(int who, const std::string& what, const double* v, const std::s
         return k.run() ? Out{1} : Out{};
     }
     if (!g_host) return {};
-    if (what == "thrown") {  // grenades and bottles in the air. Looks through everything there is, so ask only after
-                             // somebody threw something
+    if (what == "thrown") {  // looks through everything there is, so ask only after somebody threw something
         static const uint64_t kinds[] = {N("BP_PRJ_Grenade_M67_C"), N("BP_PRJ_Molotov_C"), N("BP_PRJ_Pipebomb_C"),
                                          N("BP_PRJ_Dynamite_C"), N("BP_PRJ_Bottle_C")};
         Out r;
@@ -291,11 +289,10 @@ static bool IsExtra(const std::string& w) {
     return all.count(w) != 0;
 }
 
-// ---- shots, and messages from server scripts to client scripts ----
 static std::vector<int> g_shots;
 static std::vector<std::string> g_mail;
 static const std::string kMail = "\x01UC\x01";
-// What starts with this is for our own part of the scripts, see screen.inl and more.inl.
+// starts what is for our own part of the scripts, see screen.inl and more.inl
 static constexpr char kOwn = '\x02';
 static std::set<int> g_ready;                               // players whose scripts we can write to
 static std::vector<std::pair<int, std::string>> g_answers;  // of the client scripts here, to the server's
@@ -332,7 +329,7 @@ static void (*oChatEvents)(void*, void*, void*);
 static void hkChatEvents(void* o, void* f, void* params) {
     static const uint64_t name = N("ClientReceiveMessage");
     if (f && params && At<uint64_t>(f, off::ObjectName) == name && g_api->joined() &&
-        !At<void*>(params, 0)) {  // from the server
+        !At<void*>(params, 0)) {
         if (void* lib = Library(L"/Script/Engine.Default__KismetTextLibrary")) {
             Block k;
             memcpy(k.b, static_cast<char*>(params) + 8, 16);
@@ -356,8 +353,7 @@ static void hkChatEvents(void* o, void* f, void* params) {
     oChatEvents(o, f, params);
 }
 
-// From a client script to those of the server. A line of chat hides it on the way. The server drops what a changed game
-// sends above a generous rate.
+// hidden in a line of chat. the server drops anything above a generous rate
 static bool Answer(const std::string& text) {
     if (!g_host) return g_api->joined() && g_api->say(g_self, W(kMail + text).c_str());
     if (g_answers.size() < 1000) g_answers.push_back({1, text});
@@ -389,7 +385,7 @@ static void Walks() {
         k.run();
         ++w;
     }
-}  // before every step of characters: the general tick comes too rarely
+}  // before every step of characters, the general tick comes too rarely
 
 static void ExtraFrame() {
     for (int w : std::exchange(g_shots, {})) g_engine.Fire("player_shoot", w);

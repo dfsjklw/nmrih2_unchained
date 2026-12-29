@@ -1,5 +1,3 @@
-// What scripts can do to players and zombies, on the game this machine hosts. Mostly calls the game's own script
-// functions by name.
 template <class T>
 struct Array {
     T* data;
@@ -30,7 +28,7 @@ static uint64_t N(const char* t) {
     return it->second;
 }
 
-// The same for text that comes from a script. The game keeps every name forever, so they get a limit.
+// for names from a script. the game keeps every name forever, so they get a limit
 static uint64_t Limited(const std::string& s) {
     static std::map<std::string, uint64_t> known;
     if (const auto i = known.find(s); i != known.end()) return i->second;
@@ -67,7 +65,7 @@ static T Get(void* o, const char* f, T none = {}) {
     return Do(o, f, k) ? k.get<T>(0) : none;
 }
 
-// An object that may disappear before we use it again.
+// may be gone before we use it again
 struct Weak {
     int index = 0, serial = 0;
 };
@@ -91,7 +89,7 @@ static void* Held(Weak w) {
                : nullptr;
 }
 
-// The same for one we keep: the game numbers an object only once somebody asks for that, so it can start without one.
+// the game numbers an object only once somebody asks, so this can start without one
 struct Keep {
     void* o = nullptr;
     int index = 0, serial = 0;
@@ -137,7 +135,7 @@ static struct {
 static bool IsZombie(void* o) {
     return o && *static_cast<void**>(o) == Base() + off::ZombieEvents.vtable && !Template(o) &&
            ClassName(o) != N("BP_AnimInstancePoolHost_AI_C");
-}  // several classes: shamblers have their own
+}  // shamblers have their own
 
 static int Undead_(void* o) {
     for (auto& z : g_undead)
@@ -181,7 +179,7 @@ struct Person {
     void *character, *controller;
 };
 
-static void* Anybody() {  // the controller of a player who has a character: the host if they play
+static void* Anybody() {  // of anybody who has a character, the host if they play
     void* r = nullptr;
     g_api->clients(g_self, &r, [](void* p, const UnchainedClient* c) {
         void*& r = *static_cast<void**>(p);
@@ -231,7 +229,7 @@ static void* Body(int who) {
 
 static void* Health(void* c) { return c ? At<void*>(c, off::HealthComponent) : nullptr; }
 
-static void* Cheats(void* pc) {  // the game's own developer commands, made on first use
+static void* Cheats(void* pc) {
     if (!pc) return nullptr;
     if (void* c = At<void*>(pc, off::OwnCheatManager)) return c;
     void* cls = Fn<void* (*)()>(off::CheatManagerClass)();
@@ -354,7 +352,7 @@ static Out Box(const Vec3& at, const std::string& text) {  // centre, "width dep
     alignas(16) char params[0x200]{};
     Fn<void* (*)(void*)>(off::SpawnParamsCtor)(params);
     params[0x30] = 1;
-    params[0x32] |= 4;  // always; we finish it, once it has its mesh
+    params[0x32] |= 4;  // always. we finish it once it has its mesh
     void* actor = Fn<void* (*)(void*, void*, Transform*, void*)>(off::SpawnActor)(
         world, Fn<void* (*)()>(off::MeshActorClass)(), &t, params);
     void* mesh = actor ? At<void*>(actor, off::MeshComponent) : nullptr;
@@ -367,15 +365,14 @@ static Out Box(const Vec3& at, const std::string& text) {  // centre, "width dep
     return {double(g_boxes.size())};
 }
 
-// While the game is in the middle of a hit, changes wait for the next frame.
+// changes wait a frame while the game is in the middle of a hit
 static int g_busy;
 static bool g_wantFrame;
 static std::vector<std::function<void()>> g_later;
-// Held in place, whatever they press or stand on; scripts can still move them. Flying, because with no movement at all
-// the game stops asking.
+// held in place, though scripts can still move them. flying, because with no movement at all the game stops asking
 static std::vector<Keep> g_frozen;
-// On a server, the game joins waiting moves together by first putting the player back to where they were. That works
-// for walking but shakes a body that a script moves every frame.
+// the game joins waiting moves by first putting the player back. fine for walking, but it shakes a body that a script
+// moves every frame
 static bool g_noJoining;
 
 static void JoinMoves(void* c, bool on) {
@@ -443,7 +440,7 @@ static Out Act(int who, const std::string& what, const double* v, const std::str
             });
         return {1};
     }
-    if (what == "collide") {  // both PCs have to agree, or the server pulls the player back
+    if (what == "collide") {  // both pcs have to agree, or the server pulls the player back
         void* c = g_host ? Body(who) : who > 0 ? Me() : nullptr;
         void* cap = c ? At<void*>(c, off::CapsuleComponent) : nullptr;
         if (!cap) return {};
@@ -468,8 +465,8 @@ static Out Act(int who, const std::string& what, const double* v, const std::str
             if (!pc) return {};
             p = At<Vec3>(pc, off::ControlRotation);
         } else if (what == "teleport" || what == "turn" ||
-                   what == "freeze") {  // on their own screen; the server puts them back unless it said otherwise, see
-                                        // SetTrusted
+                   // on their own screen. the server puts them back unless it said otherwise, see SetTrusted
+                   what == "freeze") {
             if (g_busy) {
                 if (g_later.size() < 500)
                     g_later.push_back([=, a = v[0], b = v[1], d = v[2]] {
@@ -652,7 +649,7 @@ static Out Act(int who, const std::string& what, const double* v, const std::str
         k.put<uint8_t>(0x38, 2);
         return Do(g_world.zombies, "RequestOneShotSpawn", k) ? Out{1} : Out{};
     }
-    if (what == "wear") {  // a model on a player, seen by everybody but them
+    if (what == "wear") {  // seen by everybody but them
         int n = 0;
         char bone[64]{};
         double x = 0, y = 0, z = 0;
@@ -698,7 +695,6 @@ static Out Act(int who, const std::string& what, const double* v, const std::str
     return {};
 }
 
-// ---- events ----
 static int Attacker(const void* packet) {
     Weak w[3];
     memcpy(w, packet, sizeof w);

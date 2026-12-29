@@ -1,4 +1,4 @@
-// Why a server sent the player home. The game shows the same popup for every reason, so we write the reason into it.
+// the game has one popup for every reason, so write ours into it
 #pragma once
 
 namespace reason {
@@ -46,4 +46,4 @@ static void Install() {
     if (!HookSlot(s.vtable, s.offset, s.expected, (void*)hkReturn, (void**)&oReturn))
         Log("cannot show why a server was left");
 }
-}  // namespace reason
+}

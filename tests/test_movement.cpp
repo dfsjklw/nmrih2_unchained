@@ -1,4 +1,4 @@
-// The movement script itself, run as the game would run it.
+// the script itself, run as the game would run it
 #include "../engine/scripting/script.h"
 #include <chrono>
 #include <cmath>
@@ -48,7 +48,7 @@ static void Go(V& v, double ax, double ay, double wish, bool ground, double dt) 
     v = {s.v[0], s.v[1], s.v[2]};
 }
 
-// Optimal strafe: wish direction kept just inside the air cap, one tick at a time.
+// optimal strafe: wish direction kept just inside the air cap, one tick at a time
 static double Strafe(double start, double secs, double fps) {
     V v{start, 0, 0};
     const double dt = 1 / fps, wish = 400;
@@ -128,7 +128,7 @@ int main(int, char** argv) {
     for (int i = 0; i < 20000; ++i) Go(v, 0, 1, 400, i % 40 == 0, 1 / 60.);
     const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / 20000;
     CHECK(us < 100, "one step takes %.1f microseconds", us);
-    {  // The engine drops a script that fails, which would otherwise fail 60 times a second.
+    {  // the engine drops a script that fails, or it would fail 60 times a second
         namespace fs = std::filesystem;
         const fs::path d = fs::path("build") / "movetest";
         fs::create_directories(d);

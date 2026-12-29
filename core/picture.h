@@ -1,4 +1,3 @@
-// Pictures of mods, cut to size for the game to show: the small one in the list and the large one beside the name.
 #pragma once
 #include <windows.h>
 #include <objidl.h>
@@ -11,8 +10,7 @@
 namespace picture {
 using namespace Gdiplus;
 
-// Runs draw on a new picture and saves it as a png.
-// shade: how much of the picture shows at a place, both from 0 to 1.
+// shade: how much of the picture shows at a place, both from 0 to 1
 inline bool Save(const std::wstring& to, int width, int height, const std::function<bool(Graphics&)>& draw,
                  const std::function<float(float, float)>& shade = nullptr) {
     GdiplusStartupInput in;
@@ -47,8 +45,7 @@ inline bool Save(const std::wstring& to, int width, int height, const std::funct
     return ok;
 }
 
-// The middle of a picture file, as large as fits. False for other
-// files and for oversized pictures.
+// as large as fits. false for other files and oversized pictures
 inline bool Fit(Graphics& g, const std::wstring& file, int width, int height) {
     WIN32_FILE_ATTRIBUTE_DATA a{};
     if (!GetFileAttributesExW(file.c_str(), GetFileExInfoStandard, &a) || a.nFileSizeHigh || a.nFileSizeLow > 8u << 20)
@@ -77,7 +74,6 @@ inline float Noise(float x, float y, int seed) {
     return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w;
 }
 
-// For mods without a picture: a letter on scuffed dark red, like the game's buttons.
 inline bool Letter(Graphics& g, wchar_t letter, int size) {
     constexpr int n = 46;
     Bitmap plate(n, n, PixelFormat32bppARGB);
@@ -111,11 +107,10 @@ inline float Ramp(float from, float to, float x) {
     return t * t * (3 - 2 * t);
 }
 
-// Darkness that starts softly on the left, for text on top of the scene.
 inline bool Dusk(const std::wstring& to) {
     return Save(
         to, 256, 4, [](Graphics& g) { return g.Clear(Color(0, 3, 3)) == Ok; },
         [](float x, float) { return 0.55f * Ramp(0, 0.1f, x); });
 }
 
-}  // namespace picture
+}

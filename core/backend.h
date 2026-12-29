@@ -1,8 +1,5 @@
-// The player's responders, unlocks and money, kept on this PC. Answers the questions the game would ask the publisher's
-// service, in the same words, from one save file and the game's own tables (level curve, prices, skills). Nothing here
-// is reachable from a game server.
-// A mod may answer in our place (UnchainedApi::responders). It can build on this class: the virtual functions are what
-// makes everything free and unlocked.
+// answers the publisher's questions from a save on this pc. a mod can take over (UnchainedApi::responders) or build on
+// this: the virtuals are what makes everything free
 #pragma once
 #include "local_service.h"
 #include "save_file.h"
@@ -44,10 +41,10 @@ inline std::string Own(uint64_t steam) {
     char b[17];
     snprintf(b, sizeof b, "%016llX", (unsigned long long)h);
     return b;
-}  // the same person has the same number on every server, and a different one on their official account
+}  // same number on every server, never the official one
 
-inline const std::string kGuest = "unchained-guest=";     // marks the first question of somebody's login
-inline const std::string kSheet = "unchained-responder";  // our own question: the responder in use, for a server
+inline const std::string kGuest = "unchained-guest=";     // first question of a login
+inline const std::string kSheet = "unchained-responder";  // ours: the responder in use, for a server
 
 class Backend {
 public:
@@ -58,17 +55,16 @@ public:
     std::function<int64_t()> now = [] { return int64_t(time(nullptr)); };
     std::function<void(const std::string&)> log = [](auto&) {};
 
-    // The second copy, in the player's Steam Cloud.
-    enum class Cloud { Wait, Off, Empty, Full };  // Wait: Steam has not started yet
+    enum class Cloud { Wait, Off, Empty, Full };  // Wait: steam isn't up yet
     std::function<Cloud(std::string&)> download = [](auto&) { return Cloud::Off; };
     std::function<bool(const std::string&)> upload = [](auto&) { return false; };
 
-    // Somebody else who answers for the player: a call and its question in, the answer out. False if it failed.
+    // false = failed
     std::function<bool(const std::string&, const std::string&, std::string&)> other;
 
     virtual ~Backend() = default;
 
-    // A damaged save falls back to the newest of the kept ones.
+    // damaged save? newest kept one
     bool Open() {
         std::lock_guard l(lock_);
         std::string t;
@@ -78,7 +74,7 @@ public:
             return false;
         }
         Prepare();
-        for (auto& c : tables_["shop"].fields)  // responders survive death, so this request needs no action
+        for (auto& c : tables_["shop"].fields)  // nobody dies here, nothing to do
             std::erase_if(c.second.items, [](auto& i) { return Str(i, "ItemId").ends_with("RescueBeacon"); });
         for (int i = 0; i <= 5; ++i) {
             const auto f =
@@ -106,10 +102,9 @@ public:
     }
 
 protected:
-    // ---- what a mod may do its own way ---------------------------------------------------------
-    virtual void Prepare() { Unlock(); }  // the tables, before anybody reads them
+    virtual void Prepare() { Unlock(); }
 
-    virtual Value First() {  // the save of someone new
+    virtual Value First() {
         return Obj({{"v", 1},
                     {"account", Obj()},
                     {"money", Obj()},
@@ -119,19 +114,18 @@ protected:
                     {"memorial", Lst()}});
     }
 
-    // Unchained has no levels. Levels from an older save stay in the file and out of our answers.
+    // older saves have levels. they stay in the file, nobody hears of them
     virtual Value Told(Value stats) {
         for (auto* k : {"currentLevel", "currentXp", "totalXp", "totalRetirementXp"}) stats[k] = 0;
         return stats;
     }
 
-    // The skills a responder can take. instead: one the player is about to replace. Here everything the responder
-    // lacks, in its best form.
+    // instead: the one being replaced
     virtual Value Skills(Value& c, const std::string& instead) {
         const Value all = Table("characterSkills");
         const Value& have = c["data"]["skills"];
         Value out = Lst();
-        if (!instead.empty()) out.items.push_back(instead);  // the way to leave it as it is
+        if (!instead.empty()) out.items.push_back(instead);
         for (auto& s : all.fields) {
             if (s.first == instead || Has(&have, s.first) || !Better(all, s.first).empty()) continue;
             if (!Clash(all, have, s.first, instead)) out.items.push_back(s.first);
@@ -139,10 +133,8 @@ protected:
         return out;
     }
 
-    // What the picker shows for the next free place.
     virtual Value Offer(Value& c) { return Skills(c, ""); }
 
-    // Everybody owns everything the game does not sell for real money.
     virtual Value Owned(const Value& mine, const char* catalog) {
         Value& all = owned_[catalog];
         std::set<std::string> have;
@@ -162,7 +154,7 @@ protected:
         return r;
     }
 
-    // The game asks for the rank to know how many gear slots are open.
+    // only asked to count gear slots
     virtual Value Rank() {
         return Obj({{"TotalRetirementXp", 0},
                     {"RetirementLevel", 0},
@@ -174,7 +166,6 @@ protected:
                     {"ResponderLevelBoost", 0}});
     }
 
-    // Retiring frees a place for somebody new.
     virtual Value Retire(Value& c) {
         const std::string id = Str(c, "CharacterId");
         Bury(c);
@@ -186,12 +177,9 @@ protected:
     }
 
 public:
-    // ---- players on our server ---------------------------------------------------------------
-    // The game asks for a joining player's responder with the host's own account, so it would give everybody a copy of
-    // the host's. The questions of one login follow each other: resume address, account, responders, statistics. Only
-    // the first identifies the player, so we hold it back until the previous login finishes.
+    // the game asks for a guest's responder with the host's account, so everybody would get the host's. one login at a
+    // time: only its first question says who it is
 
-    // What we tell a server about the responder in use.
     std::string Responder() {
         std::lock_guard l(lock_);
         if (std::string t; other) return other(kSheet, "", t) ? t : "";
@@ -217,7 +205,6 @@ public:
         while (guests_.size() > 64) guests_.erase(guests_.begin());
     }
 
-    // The answer to one question about the player, for whoever uses this class without a web service around it.
     bool Ask(const std::string& call, const std::string& question, std::string& answer) {
         if (call == kSheet) return !(answer = Responder()).empty();
         std::lock_guard l(lock_);
@@ -231,7 +218,6 @@ public:
         return fail_.empty();
     }
 
-    // Steam closes: the last chance to send what is not there yet.
     void Leave() {
         std::lock_guard l(lock_);
         Sync();
@@ -294,7 +280,7 @@ protected:
     }
 
     void Write() {
-        save_["time"] = Value(std::max(now(), save_.Int("time") + 1));  // later than before, whatever the clock says
+        save_["time"] = Value(std::max(now(), save_.Int("time") + 1));  // always newer, whatever the clock says
         if (!disk::Save(folder / file, json::Text(save_))) log("progress: the save could not be written");
         unsent_ = true;
         Sync();
@@ -330,7 +316,7 @@ protected:
             return false;
         }
         if (call == "updateuserdata") {
-            // The game picks a responder for the guest and wants to note it in the account, which is the host's.
+            // it wants to note the guest's pick in the host's account. no
             const Value* data = q.Find("Data");
             const std::string picked = data ? Str(*data, "ActiveCharacterId") : "";
             answer = Obj({{"DataVersion", 1}});
@@ -353,8 +339,7 @@ protected:
         return true;
     }
 
-    // A guest's responder comes from another PC. We take over what the game knows and fill in the rest as for a new
-    // one.
+    // came from another pc, so take what the game knows and make up the rest
     Value Check(const std::string& player, const std::string& text) {
         Value in;
         if (!json::Parse(text, in) || in.kind != Value::Object) in = Obj();
@@ -423,7 +408,6 @@ protected:
         return Obj({{"character", c}, {"account", numbers(part(in, "account"))}});
     }
 
-    // What everybody starts with.
     Value Kit() {
         const Value slots = Table("loadoutSlots");
         const Value* given = slots.Find("defaultLoadoutItems");
@@ -437,7 +421,7 @@ protected:
     static constexpr const char* kStats[] = {
         "currentLevel",      "currentXp", "objectivesCompleted", "revivesGiven", "successfulExtractions",
         "suppliesCollected", "totalXp"};
-    static constexpr int kLoadout = 5;  // places for gear, the most the game's page has
+    static constexpr int kLoadout = 5;  // most the page has
 
     void Fix() {
         for (auto* k : {"items", "characters", "memorial"})
@@ -455,8 +439,7 @@ protected:
         }
     }
 
-    // Every responder has all skill and loadout places and may use every skill. Gear and looks cost nothing. Items sold
-    // for real money keep their price.
+    // real money items keep their price
     void Unlock() {
         auto& title = tables_["title"];
         const auto change = [&](const std::string& name, const auto& edit) {
@@ -485,7 +468,7 @@ protected:
             prices["upgradePrice"]["price"] = 0;
         });
 
-        std::set<std::string> earned;  // by retiring
+        std::set<std::string> earned;
         const Value retirement = Table("retirementLevels");
         const Value* ranks = retirement.Find("explicitLevels");
         for (auto& l : ranks ? ranks->fields : Value().fields)
@@ -494,7 +477,7 @@ protected:
                     if (Str(w, "rewardType").starts_with("cosmetic"))
                         for (auto& f : w.fields)
                             if (f.first != "rewardType") earned.insert(f.second.text);
-        change("retirementLevels", [](Value& levels) {  // the page shows a gear slot as locked until its rank
+        change("retirementLevels", [](Value& levels) {  // or the page shows the slot as locked
             levels["characterLevelThreshold"] = 0;
             Value all = Lst();
             for (auto& l : levels["explicitLevels"].fields) {
@@ -521,7 +504,6 @@ protected:
             }
     }
 
-    // Where the shop lists what it used to hide.
     static const char* Shelf(const std::string& item) {
         const auto is = [&](const char* part) { return item.find(part) != std::string::npos; };
         if (is("ID_Melee_")) return "MELEE";
@@ -593,7 +575,6 @@ protected:
 
     int Random(int n) { return n > 0 ? int(rng_() % unsigned(n)) : 0; }
 
-    // ---- skills ------------------------------------------------------------------------------
     static bool Clash(const Value& all, const Value& have, const std::string& skill, const std::string& instead) {
         const auto excludes = [&](const std::string& a, const std::string& b) {
             const Value* s = all.Find(a);
@@ -642,7 +623,6 @@ protected:
         changed_ = true;
     }
 
-    // ---- things ------------------------------------------------------------------------------
     const Value* Goods(const std::string& item, const std::string& catalog) {
         for (auto& c : tables_.Find("shop")->fields)
             if (catalog.empty() || c.first == catalog)
@@ -702,7 +682,6 @@ protected:
         return d;
     }
 
-    // ---- PlayFab's part ----------------------------------------------------------------------
     Value Info(bool characters) {
         const std::string id = backend::Own(steam());
         const Value who = Obj({{"Id", id}, {"Type", "title_player_account"}, {"TypeString", "title_player_account"}});
@@ -808,7 +787,6 @@ protected:
         return Obj();
     }
 
-    // ---- the studio's part -------------------------------------------------------------------
     virtual Value Own(const std::string& call, const Value& q) {
         const std::string id = backend::Own(steam());
         if (call == "loginplayfab")
@@ -984,7 +962,7 @@ protected:
                 return Obj();
             }
             d["skills"].items.push_back(skill);
-            // The game ignores the whole answer without the choices for the next place.
+            // without choices for the next slot the game bins the whole answer
             const bool more = int(d["skills"].items.size()) < Slots(*c);
             d["generatedCharacterSkillOptions"] = more ? Skills(*c, "") : Lst();
             Value answer = done();
@@ -1040,7 +1018,7 @@ protected:
             changed_ = true;
             return Obj({{"CharacterId", cid}, {"Version", d["version"]}, {"Character", Show(*c)}});
         }
-        if (call == "killcharacter")  // the responder survives
+        if (call == "killcharacter")  // nope, they live
             return Obj({{"Killed", false}, {"RescueBeaconUsed", false}, {"CharacterId", cid}});
         return Retire(*c);
     }
@@ -1049,7 +1027,7 @@ protected:
         return json::Parse(text, v) && v.kind == Value::Object && v.Find("characters") && v.Find("account");
     }
 
-    // The first time, the newer save wins and the other one stays on the disk. After that the cloud follows this PC.
+    // first time the newer save wins, the other stays on disk. after that the cloud follows this pc
     void Sync() {
         if (!open_ || cloud_ == Cloud::Off) return;
         if (cloud_ == Cloud::Wait) {
@@ -1071,7 +1049,7 @@ protected:
                     unsent_ = false;
                     log("progress: restored from Steam Cloud");
                 } else if (!disk::Save(Beside("cloud"), t, 1)) {
-                    cloud_ = Cloud::Off;  // we do not replace what we could not keep
+                    cloud_ = Cloud::Off;  // couldn't keep theirs, so don't overwrite it
                     return;
                 }
             } else if (cloud_ == Cloud::Full && t == ours) {
@@ -1092,9 +1070,9 @@ protected:
     bool open_ = false, changed_ = false;
     std::map<std::string, Value> owned_;  // by catalog
     std::map<int, Value> guests_;
-    int login_ = -1;  // whose questions we answer: a guest, 0 the host, -1 nobody
+    int login_ = -1;  // a guest, 0 the host, -1 nobody
     ULONGLONG loginUntil_ = 0;
     std::string fail_;
     std::mt19937 rng_{std::random_device{}()};
 };
-}  // namespace backend
+}

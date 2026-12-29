@@ -1,4 +1,4 @@
-// A paged, numbered menu. Pure logic; show it with UnchainedApi::panel.
+// a paged, numbered menu. show it with UnchainedApi::panel
 #pragma once
 #include <algorithm>
 #include <string>
@@ -36,7 +36,7 @@ struct Menu {
 
     bool Paged() const { return items.size() > 7; }
 
-    // Up to seven items, then Back/Next/Exit.
+    // up to seven items, then Back/Next/Exit
     std::vector<Line> Lines() const {
         std::vector<Line> out;
         const int first = page * 7, n = int(items.size());
@@ -52,7 +52,7 @@ struct Menu {
 
     enum { Closed = -1, Handled = -2, Exit = -3 };
 
-    // Returns the index of a chosen item, or one of the above. Closes the menu on Exit only.
+    // the index of a chosen item, or one of the above. closes the menu on Exit only
     int Press(int key) {
         if (!open) return Closed;
         for (const Line& l : Lines())
@@ -67,11 +67,11 @@ struct Menu {
                 }
                 return page * 7 + key - 1;
             }
-        return Handled;  // other numbers do not switch weapons while a menu is up
+        return Handled;  // other numbers don't switch weapons while a menu is up
     }
 };
 
-// Key code to digit, or -1. 0x60 = numpad 0.
+// or -1. 0x60 = numpad 0
 inline int Digit(int vk) { return vk >= '0' && vk <= '9' ? vk - '0' : vk >= 0x60 && vk <= 0x69 ? vk - 0x60 : -1; }
 
 inline void Show(const UnchainedApi* api, void* self, const Menu& m, const std::wstring& title) {
@@ -85,4 +85,4 @@ inline void Show(const UnchainedApi* api, void* self, const Menu& m, const std::
     const UnchainedPanel p{title.c_str(), l.data(), int(l.size())};
     api->panel(self, &p);
 }
-}  // namespace menu
+}

@@ -1,6 +1,5 @@
-// Lets scripts move players: player_move, player_jump, SetGravity, SetAutoJump. We replace the game's functions once a
-// script asks, and they do their own work whenever no script answers. While hosting this covers every player. On
-// somebody else's server it covers us, with the mods that server also runs.
+// the game's functions get replaced once a script asks. while hosting this covers every player, on somebody else's
+// server only us
 struct Moves {
     bool move = false, jump = false, hop = false;
     double gravity = 0;
@@ -70,8 +69,8 @@ static void hkCalcVelocity(void* c, float dt, float friction, bool fluid, float 
         s.duck = s.mine && Get<bool>(c, "IsCrouching");
         s.dt = dt;
         s.speed = double(Virt<float (*)(void*)>(c, off::GetMaxSpeedSlot)(c)) *
-                  At<float>(c, off::AnalogInputModifier);  // the game's own, so sprint, crouch, stamina, injuries and
-                                                           // weight keep working
+                  // the game's own, so sprint, crouch, stamina, injuries and weight keep working
+                  At<float>(c, off::AnalogInputModifier);
         if (len > 1e-6) {
             s.wx = a.x / len;
             s.wy = a.y / len;
@@ -115,7 +114,7 @@ static bool hkDoJump(void* c, bool replaying) {
     return ok;
 }
 
-// The game scales input down in the air; player_move gets it raw.
+// the game scales input down in the air, player_move gets it raw
 static Vec3* hkAirControl(void* c, Vec3* out, float dt, float control, const Vec3* accel) {
     oAirControl(c, out, dt, control, accel);
     script::Engine* e;

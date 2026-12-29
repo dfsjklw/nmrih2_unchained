@@ -1,6 +1,5 @@
 #include <windows.h>
 
-// ---- dsound.dll forwarding ----------------------------------------------------------------------
 static FARPROC Real(const char* name) {
     static HMODULE m = [] {
         wchar_t p[MAX_PATH];

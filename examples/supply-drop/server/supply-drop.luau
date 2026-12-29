@@ -1,4 +1,4 @@
--- A crate somewhere near the players. Whoever stays next to it for ten seconds may choose what is in it.
+-- a crate near the players. stay next to it for ten seconds and choose what is in it
 local LOOT = { "Med_Medkit", "Melee_Sledge", "Rifle_MC15" }
 local HOLD = 10
 local drop = nil

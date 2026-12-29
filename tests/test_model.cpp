@@ -1,4 +1,3 @@
-// Loads the model, poses it on the player's real skeleton, checks the result and draws pictures of it.
 #include "../sdk/overlay.h"
 #include "../engine/models/rig.h"
 #include "../engine/models/texture.h"
@@ -52,7 +51,7 @@ static void Paint(const Actor& a, std::vector<uint32_t>& img, std::vector<float>
     }
 }
 
-// Turns a joint and everything beyond it, as an animation would.
+// a joint and everything beyond it
 static void Turn(Pose& p, int joint, std::initializer_list<int> also, Vec3 axis, double deg) {
     const double h = deg * 3.14159265 / 360;
     axis = Norm(axis);
@@ -81,7 +80,7 @@ int wmain(int, wchar_t** argv) {
     printf("     %zu sections, %zu vertices, %zu triangles, %zu bones\n", m->sections.size(), nv, nt, m->bones.size());
     Check(m->sections.size() < 40 && nv < 80000, "small enough to update every frame");
 
-    // Damaged files must fail cleanly.
+    // damaged files must fail cleanly
     std::ifstream f(file, std::ios::binary);
     const std::string whole((std::istreambuf_iterator<char>(f)), {});
     int survived = 0;
@@ -106,7 +105,7 @@ int wmain(int, wchar_t** argv) {
         Check(true, "a hair bone that hangs on nothing");
     }
 
-    {  // Any script mod can bring a model, so a hostile one must do no harm either.
+    {  // any script mod can bring a model, so a hostile one must do no harm either
         const std::wstring t = std::wstring(argv[2]) + L".hostile";
         uint32_t seed = 12345;
         auto rnd = [&] {
@@ -157,7 +156,7 @@ int wmain(int, wchar_t** argv) {
           "hands are where the player's hands are");
     Check(a.BonePos(L"左足").y < 0 && a.BonePos(L"右足").y > 0, "left is left");
 
-    // Crouching and aiming two-handed, looking left.
+    // crouching and aiming two-handed, looking left
     Pose aim = rest;
     const Vec3 y{0, 1, 0}, zax{0, 0, 1};
     for (int s = 0; s < 2; ++s) {
@@ -191,7 +190,7 @@ int wmain(int, wchar_t** argv) {
         const Vec3 t = r.BonePos(L"左髪６"), own = r.model.bones[r.model.Find(L"左髪６")].rest * r.scale;
         Check(Len(t - own) < 8, "twin tails keep their shape when standing");
     }
-    // Bhopping forward: the twin tails trail behind and settle again.
+    // bhopping forward: the tails trail behind and settle again
     Actor h(a.model, rest);
     Vec3 pos{};
     for (int i = 0; i < 90; ++i) {

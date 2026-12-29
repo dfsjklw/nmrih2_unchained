@@ -1,4 +1,5 @@
--- !arena: a flat 1 km arena high above the level, with bhop blocks, long jumps and pillars. Again to return to its start.
+-- !arena: a flat 1 km arena high above the level, with bhop blocks, long jumps and pillars. again to return to its
+-- start
 local at = nil
 local function Block(x, y, top, w, d, h, look)
     return CreateBox(at + Vector(x, y, top - h / 2), Vector(w, d, h), look)

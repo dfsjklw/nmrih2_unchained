@@ -1,4 +1,3 @@
-// What the SERVERS and MODS pages do. The pages themselves (serverpage.h, modpage.h) use the game's own widgets.
 #pragma once
 
 static std::wstring ShowAddress(const net::Address& a) {
@@ -37,8 +36,7 @@ static void AskServer(net::Address a) {
     });
 }
 
-// What Steam lists right now. Servers that left the list go too. Saved ones stay, and we ask them directly, as they may
-// run unlisted.
+// saved ones stay and we ask them directly, as they may run unlisted
 static void Listed(const std::vector<p2p::Found>& found) {
     auto& s = g_ui.s;
     auto& v = g_ui.known;
@@ -149,7 +147,6 @@ static void LoadUi() {
     s.maxPlayers = std::clamp(int(Num(Ini(MainIni(), L"LocalServer", L"MaxPlayers"), 8)), 2, 16);
 }
 
-// Brings what the pages show about the chosen server up to date.
 static void UpdateState() {
     auto& s = g_ui.s;
     g_menuDirty = false;
@@ -302,8 +299,7 @@ static void AskNative(Mod& m, Mod& then) {
     };
 }
 
-// What the checkbox does. The mods it needs come with it, the mods that need it go with it, and a conflict asks the
-// player.
+// what it needs comes with it, what needs it goes with it, and a conflict asks
 static void Switch(Mod& m, bool on) {
     if (m.locked) return;
     if (!on) {
@@ -348,7 +344,7 @@ static void Switch(Mod& m, bool on) {
         if (!x->enabled) SetEnabled(*x, true);
 }
 
-// Loads a mod before or after others: a drag in the list. A mod stays below those it needs.
+// a mod stays below those it needs
 static void MoveMod(const std::wstring& id, int to) {
     if (g_session.on) return;
     const auto natives = [] {
@@ -371,7 +367,7 @@ static void MoveMod(const std::wstring& id, int to) {
         if (m.id == id) g_ui.s.mod = n - 1;
     }
     g_mainStamp = Stamp(MainIni());
-    g_ui.s.modStatus = natives() == was ? L"" : L"Restart to apply";  // the DLLs are already in place
+    g_ui.s.modStatus = natives() == was ? L"" : L"Restart to apply";  // the dlls are already in place
     for (Mod& m : All()) Send(m, UC_MODS);
     if (g_host.running) UpdateInfo();
     g_menuDirty = true;
@@ -403,7 +399,6 @@ static void AskRemove(Mod& m) {
     };
 }
 
-// PLAY or START SERVER, with the page's settings.
 static bool OpenServer(std::wstring& why) {
     auto& s = g_ui.s;
     auto save = [](const wchar_t* key, const std::wstring& v) {
@@ -589,7 +584,7 @@ static void CommunityTick() {
     if (!warm && p2p::Utils() && steam::Id()) {
         warm = true;
         p2p::Warm();
-    }  // early enough to know pings when the player looks for servers
+    }  // early, so pings are known by the time anybody looks for servers
     DownloadTick();
     g_uploads.limit = Online() > 1 ? std::max(0, int(Num(Ini(MainIni(), L"LocalServer", L"UploadLimit"), 1024))) * 1024
                                    : 0;  // KB a second, while others play

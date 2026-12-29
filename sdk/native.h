@@ -1,4 +1,4 @@
-// The end of a native mod: UNCHAINED_NATIVE(namespace with Load and Event). See unchained.h.
+// goes at the end of a native mod: UNCHAINED_NATIVE(namespace with Load and Event). see unchained.h
 #pragma once
 #define UNCHAINED_NATIVE(ns)                                                                       \
     char* Unchained_Image = nullptr;                                                               \

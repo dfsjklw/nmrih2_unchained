@@ -1,5 +1,4 @@
-// NMRiH2: Unchained core. Loaded as a proxy dsound.dll next to the modded exe: loads mods, hosts local games,
-// and adds pages for servers, hosting and mods to its menus.
+// loaded as a proxy dsound.dll next to the modded exe
 #include "steamnet.h"  // before windows.h
 #include "share.h"
 #include "backend.h"
@@ -41,11 +40,11 @@ static char* Base() {
 }
 #endif
 
-static void (*g_shown)(const char*);  // other readers of the log
+static void (*g_shown)(const char*);
 
 static void Log(const char* fmt, ...) {
     static std::mutex& lock = *new std::mutex;
-    std::lock_guard l(lock);  // any thread; others may read the file meanwhile
+    std::lock_guard l(lock);  // any thread, and others may be reading the file
     SYSTEMTIME t;
     GetLocalTime(&t);
     char line[2048];
@@ -62,12 +61,11 @@ static void Log(const char* fmt, ...) {
     fclose(f);
 }
 
-// ---- ini helpers --------------------------------------------------------------------------------
 static std::wstring Ini(const std::wstring& file, const wchar_t* sec, const wchar_t* key, const wchar_t* def = L"") {
     wchar_t b[1024];
     const DWORD n = GetPrivateProfileStringW(sec, key, def, b, 1024, file.c_str());
     if (std::all_of(b, b + n, [](wchar_t c) { return c < 128; })) return b;
-    // Windows reads these files in the PC's own old encoding; editors write UTF-8.
+    // windows reads these in the pc's old encoding, editors write utf-8
     char raw[4096];
     wchar_t u[1024];
     const int k = WideCharToMultiByte(CP_ACP, 0, b, -1, raw, sizeof raw, nullptr, nullptr);
@@ -96,7 +94,6 @@ static std::wstring MainIni() { return g_root + L"\\unchained.ini"; }
 
 #include "install.h"
 
-// ---- mods ---------------------------------------------------------------------------------------
 struct Need {
     std::wstring id, least;
 };  // least: its lowest version, if it matters
@@ -112,29 +109,28 @@ struct Mod {
         Client,
         Host,
         Both
-    };  // whose game it changes: only yours, only games you host, or everybody's. On a server only the mods of its list
-        // run, the first kind too
+    };  // whose game it changes. on a server only the mods on its list run
 
     std::wstring id, name, version, dir, error, about, url, thumb, author;
     std::vector<Need> needs, conflicts;
     std::vector<std::wstring> paks;
-    bool native = false, allowed = false;  // a DLL, and whether the player let these very files run
+    bool native = false, allowed = false;
     bool mounted = false;                  // there's no safe way to take a pak back out, so it stays till the game closes
     Side side = Client;
-    bool removed = false, locked = false, hidden = false;  // locked: on somebody else's server, which decides
-    int build = 0, place = 1 << 30;                        // place: in the order the player gave them
+    bool removed = false, locked = false, hidden = false;  // locked: on someone else's server
+    int build = 0, place = 1 << 30;
     bool enabled = false, loaded = false;
     bool keeps = false;  // wants to answer for the player's responders
     std::vector<Setting> settings;
     uint64_t stamp = 0;
-    std::function<bool(int, intptr_t)> event;  // of native code; what scripts do goes through the script engine
+    std::function<bool(int, intptr_t)> event;
 
     bool Guarded() const { return native || !paks.empty(); }  // runs code we can't check: by hand only, never synced
 };
 
-static std::list<Mod> g_mods;  // list: native mods keep pointers to their entry
+static std::list<Mod> g_mods;  // list, because native mods keep pointers
 #include "needs.h"
-static std::list<Mod> g_base;  // the console and the scripts: always there, on no list the player sees
+static std::list<Mod> g_base;  // console and scripts. on no list the player sees
 
 static std::vector<std::reference_wrapper<Mod>> All() {
     std::vector<std::reference_wrapper<Mod>> r(g_base.begin(), g_base.end());
@@ -154,7 +150,7 @@ static void ReadSettings(Mod& m) {
 
 static bool Fixed(const Mod& m) {
     return m.locked && m.side != Mod::Client;
-}  // the server decides its settings; those of a mod that only changes your own screen stay yours
+}  // the server decides, unless it only changes your own screen
 
 static bool g_menuDirty;
 
@@ -204,8 +200,8 @@ static bool ApiHook(void* self, uint32_t vt, uint32_t o, uint32_t expected, void
     return false;
 }
 
-// A game object we keep between calls. The game deletes things without telling us, and touching a deleted one crashes,
-// so every use looks it up in the game's list of live objects, by the number it had when we got it.
+// the game deletes things without telling us and touching a deleted one crashes. so look it up every time, by its
+// number
 struct Ref {
     void* o = nullptr;
     int index = -1;
@@ -230,7 +226,7 @@ struct Ref {
 
 static Ref g_player, g_playerMove;
 static ULONGLONG g_playerTick;
-static Ref g_seat;  // the controller of the host: stays when the character dies or gets out, or if there never was one
+static Ref g_seat;  // the host's controller: outlives the character, or there never was one
 
 static bool g_dedicated = StrStrIW(GetCommandLineW(), L"-UnchainedServer") != nullptr;
 
@@ -243,9 +239,9 @@ static bool ApiPlayer(void** character, void** movement) {
     return *character && *movement;
 }
 
-static std::string g_map;  // map of the current local game
+static std::string g_map;
 static bool OpenMap(const std::wstring& map);
-static std::map<std::string, std::string> g_notes;  // short texts of mods, by name
+static std::map<std::string, std::string> g_notes;
 
 static std::wstring Wide(const std::string& s);
 static std::string Utf8(const std::wstring& w);
@@ -259,7 +255,7 @@ static bool g_soon;
 
 static void ShowSoon() {
     if (g_window && !g_soon) g_soon = SetTimer(g_window, 0x55c, 10, nullptr) != 0;
-}  // before the next slow tick
+}
 
 static void ApiPrint(void* self, const wchar_t* text) {
     Log("[%s] %s", Narrow(static_cast<Mod*>(self)->id).c_str(), Narrow(text).c_str());
@@ -370,8 +366,7 @@ static void ApiHud(void*, const wchar_t* name, const wchar_t* text, float x, flo
     ShowSoon();
 }
 
-static bool g_notesNew;  // while hosting: what starts with all. goes to everybody who joined. On a server, only the
-                         // host sets those.
+static bool g_notesNew;  // what starts with all. goes to everybody. on a server only the host sets those
 
 static void ApiShare(void*, const char* name, const char* text) {
     if (!strncmp(name, "all.", 4)) {
@@ -390,7 +385,6 @@ static const char* ApiShared(const char* name) {
     return i == g_notes.end() ? nullptr : i->second.c_str();
 }
 
-// Natives and forwards: how mods work with each other without anybody else knowing of it.
 struct Native {
     Mod* by;
     UnchainedNative call;
@@ -443,16 +437,15 @@ static const UnchainedApi g_api{UNCHAINED_API, ApiLog,       ApiSetting,    ApiH
                                 ApiJoined,     ApiHud,       ApiGrid,       ApiShare,   ApiShared,    ApiWorld,
                                 ApiAddNative,  ApiHasNative, ApiCallNative, ApiForward, ApiResponders};
 
-// The console and the script engine. The game itself stays as it is: whatever changes how it plays is a mod.
 namespace feature_console {
 bool Load(const UnchainedApi* api, void* self);
 bool Event(int event, intptr_t arg);
-}  // namespace feature_console
+}
 
 namespace feature_scripting {
 bool Load(const UnchainedApi* api, void* self);
 bool Event(int event, intptr_t arg);
-}  // namespace feature_scripting
+}
 
 static void StartBase() {
     struct {
@@ -475,8 +468,7 @@ static void StartBase() {
     }
 }
 
-// Native mods can do anything on the PC. One runs only if it came with Unchained or the player allowed it. A changed
-// file needs permission again.
+// these can do anything to the pc: only ours, or what the player allowed. file changed, ask again
 static std::wstring NativeFile(const Mod& m) { return m.dir + L"\\mod.dll"; }
 
 static std::wstring GuardHash(const Mod& m) {
@@ -489,7 +481,7 @@ static std::wstring GuardHash(const Mod& m) {
     static std::map<std::wstring, Seen> seen;  // these get huge
     std::string all = m.native ? Narrow(addon::Hash(NativeFile(m))) + "\n" : "";
     if (m.native && all.size() < 64) return {};
-    std::vector<std::filesystem::path> files;  // all of them, big ones come in pieces
+    std::vector<std::filesystem::path> files;  // big ones come in pieces
     std::error_code e;
     for (std::filesystem::directory_iterator i(m.dir + L"\\paks", e), end; !e && i != end; i.increment(e))
         if (addon::IsPak("paks/" + share::ToUtf8(i->path().filename()))) files.push_back(i->path());
@@ -540,7 +532,7 @@ static void Apply(Mod& m, bool on) {
         return;
     }
     m.enabled = on;
-    if (on && !m.loaded && m.error.empty()) {  // we never load the code of a disabled mod
+    if (on && !m.loaded && m.error.empty()) {  // never load code of a mod that's off
         if (m.build && m.build != kGameBuild)
             m.error = L"made for another game version";
         else if (!Mount(m))
@@ -581,8 +573,7 @@ static std::wstring Newer(const std::wstring& ini, const std::wstring& otherwise
                                                                                              : L"Needs Unchained " + v;
 }
 
-// The mods that run here: those switched on, as far as they have what they need and get along. Of two that do not, the
-// first stays.
+// when two don't get along the first one stays
 static void ApplyWanted() {
     std::vector<Mod*> on;
     auto wanted = [](const Mod* m) { return m->locked ? m->enabled : WantEnabled(*m); };
@@ -600,7 +591,7 @@ static void ApplyWanted() {
             must(wanted(x), L"without " + x->name);
             must(!x->Guarded() || x->loaded || (x->allowed = Allowed(*x)), x->name + L" is not allowed yet");
             for (auto* y : on) must(!needs::Clash(*x, *y), L"beside " + y->name);
-            for (auto& y : g_mods)  // the server's
+            for (auto& y : g_mods)
                 must(m->locked || !y.locked || !y.enabled || !needs::Clash(*x, y), L"beside " + y.name);
         }
         if (ok)
@@ -664,8 +655,7 @@ static void ReadMod(const std::wstring& id, const std::wstring& dir = {}) {
     g_mods.push_back(std::move(m));
 }
 
-// Puts each mod after the ones it needs, so the list shows the real order. [Hidden] in unchained.ini: your own lists
-// leave these out.
+// each mod after what it needs. [Hidden] in unchained.ini: left out of your own lists
 static void Settle() {
     std::map<const Mod*, int> at;
     for (auto* m : needs::Ordered()) at.emplace(m, int(at.size()));
@@ -704,7 +694,6 @@ static void FindMods() {
     SortMods();
 }
 
-// ---- local hosting ------------------------------------------------------------------------------
 static void* World() {
     void* engine = At<void*>(Base(), off::GEngine);
     void* viewport = engine ? At<void*>(engine, off::GameViewport) : nullptr;
@@ -727,10 +716,10 @@ static bool AtIntro() { return WorldIs(g_introName, "Intro"); }
 static bool AtTitle() { return WorldIs(g_titleName, "MainMenu"); }
 
 static std::string g_next;
-static std::atomic<ULONGLONG> g_beat{0};  // when the game last had time for us: long ago means it hangs or crashed
+static std::atomic<ULONGLONG> g_beat{0};  // long ago = it hangs or crashed
 static ULONGLONG g_nextSettled, g_nextUntil;
 static void* g_openedFrom;
-static ULONGLONG g_autoLast;  // when we last opened a map
+static ULONGLONG g_autoLast;
 
 static bool OpenLevelNow(const std::string& url) {
     void* engine = At<void*>(Base(), off::GEngine);
@@ -753,8 +742,8 @@ static ULONGLONG g_skipAt;
 static int g_skips;
 static bool LoginOver();
 
-// The intro stops here at "You must sign in to access online content". Go on to the title screen, which works without
-// it. This signs nobody in.
+// the intro gives up at "You must sign in to access online content". carry on to the title screen, which doesn't care.
+// signs nobody in
 static void SkipIntro() {
     static ULONGLONG since;
     const ULONGLONG now = GetTickCount64();
@@ -771,7 +760,7 @@ static void SkipIntro() {
     OpenLevelNow("/Game/Maps/GameFlow/MainMenu");
 }
 
-// The game discards a map we open before the title screen settles, or crashes in between.
+// open a map before the title settles and the game drops it, or crashes
 static bool GoTo(const std::string& url) {
     g_next.clear();
     if (!AtIntro() && !(g_skipAt && GetTickCount64() - g_skipAt < 6000)) return OpenLevelNow(url);
@@ -805,18 +794,17 @@ static void NextTick() {
     OpenLevelNow(url);
 }
 
-// Opens a map on this machine. The online login and matchmaking stay out of it.
 static void LevelGone(const std::wstring& map);
 static void EndSession(const char* why);
 static int MaxPlayers();
 
 static constexpr const wchar_t* kDefaultMap = L"/Game/Maps/Broadway/NMO_Broadway_WP";
 
-// 0 Beginner, 1 Normal, 2 Hard, 3 Nightmare, 4 Hell: the game's own numbers.
+// the game's own: 0 Beginner, 1 Normal, 2 Hard, 3 Nightmare, 4 Hell
 static int Difficulty() { return std::clamp(int(Num(Ini(MainIni(), L"LocalServer", L"Difficulty"), 1)), 0, 4); }
 
 static bool OpenMap(const std::wstring& map) {
-    // Options go in the level name, as the engine joins them with '?' anyway.
+    // options ride in the level name, the engine joins them with '?' anyway
     std::wstring url = map + L"?listen?DifficultyOverride=" + std::to_wstring(Difficulty());
     if (const int most = MaxPlayers()) url += L"?MaxPlayers=" + std::to_wstring(most);
     void* engine = At<void*>(Base(), off::GEngine);
@@ -837,12 +825,11 @@ static bool OpenMap(const std::wstring& map) {
 
 static void HostLocal() { OpenMap(Ini(MainIni(), L"LocalServer", L"Map", kDefaultMap)); }
 
-// Going straight into the map, or starting a server from the title screen. The game's own startup can replace a map
-// opened too early with the main menu, so wait for the loaded world to settle, and try again if we settled somewhere
-// without a player.
+// startup can swap an early map for the main menu. so wait till it settles, and go again if we end up somewhere
+// without a player
 static bool g_autoHost;
 static int g_autoTries;
-static ULONGLONG g_autoFirst;  // when we began waiting
+static ULONGLONG g_autoFirst;
 
 static void AutoHost() {
     static void* world;
@@ -861,7 +848,7 @@ static void AutoHost() {
         return;
     }
     if (!g_next.empty() || (lastTry && !AtTitle() && !AtIntro()))
-        return;  // a map that starts slowly still counts as opening
+        return;  // slow maps still count as opening
     if (!w || now - first < 6000 || now - since < (lastTry ? 10000u : 4000u) || (lastTry && now - lastTry < 15000))
         return;
     if (++g_autoTries > 3) {
@@ -873,11 +860,10 @@ static void AutoHost() {
     HostLocal();
 }
 
-// ---- core hooks ---------------------------------------------------------------------------------
 using ControlledMoveFn = void (*)(void*, const Vec3*, float);
 static ControlledMoveFn oMove;
 
-// A player who died may get up as a zombie: the host then moves that body too, with the movement of players.
+// dead players can get up as zombies, and the host moves that body too
 static uint64_t g_aiName;
 
 static bool Walking(void* controller) {
@@ -906,7 +892,7 @@ static void hkMove(void* c, const Vec3* input, float dt) {
     oMove(c, input, dt);
 }
 
-// Without this the game dereferences null and crashes while building the HUD of a local game.
+// or the game crashes on null while building the hud of a local game
 using WidgetFn = void (*)(void*);
 static WidgetFn oHintConstruct;
 
@@ -921,14 +907,12 @@ static void hkHintConstruct(void* widget) {
     oHintConstruct(widget);
 }
 
-// ---- chat commands --------------------------------------------------------------------------------
 static bool ChatCommand(const std::wstring& t) {
     for (Mod& m : All())
         if (m.enabled && m.loaded && m.event && m.event(UC_CHAT, reinterpret_cast<intptr_t>(t.c_str()))) return true;
     return false;
 }
 
-// The game's own chat: called with every line the player sends.
 struct FStringView {
     const wchar_t* data;
     int num, max;
@@ -945,7 +929,7 @@ static void hkSend(void* c, const FStringView* text) {
     oSend(c, text);
 }
 
-// In somebody else's game, what no mod here knows is for the server: its scripts have commands of their own.
+// nobody here knows it, so let the server have a go
 static bool SayToServer(const std::wstring& t) {
     void *c, *m;
     if (!oSend || !ApiPlayer(&c, &m) || At<uint8_t>(c, off::LocalRole) == 3) return false;
@@ -1005,14 +989,13 @@ static bool LoginOver() {
 
 static int MaxPlayers() { return g_host.running ? g_host.max : 0; }
 
-// ---- game window --------------------------------------------------------------------------------
 static WNDPROC oWndProc;
 static constexpr UINT kStart = WM_APP + 0x55a;
 static constexpr UINT_PTR kTimer = 0x55a,
                           kIntroTimer = 0x55b,  // quick enough to hide the sign-in popup
     kFrameTimer = 0x55d;
 
-// The player left through the game's own menu: the level goes without a call to OpenMap.
+// left through the game's own menu, so no OpenMap
 static void HomeTick() {
     static ULONGLONG since;
     if (!AtTitle()) {
@@ -1056,7 +1039,7 @@ static void OnTimer() {
     if (g_autoHost) AutoHost();
     dedicated::Tick();
     CommunityTick();
-    if (const uint64_t s = Stamp(MainIni()); s != g_mainStamp) {  // edited outside the game
+    if (const uint64_t s = Stamp(MainIni()); s != g_mainStamp) {
         g_mainStamp = s;
         ApplyWanted();
         if (g_host.running) UpdateInfo();
@@ -1070,7 +1053,7 @@ static void OnTimer() {
         }
 }
 
-static void FrameTick() {  // the game reads messages once a frame, so this comes at most as often
+static void FrameTick() {  // the game reads messages once a frame, so never more often than that
     static ULONGLONG last;
     LARGE_INTEGER now, rate;
     QueryPerformanceCounter(&now);
@@ -1150,8 +1133,8 @@ static LRESULT CALLBACK hkWndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         }
         case WM_KEYDOWN:
-        case WM_SYSKEYDOWN: {        // F10 arrives as WM_SYSKEYDOWN
-            static bool taken[256];  // keys kept from the game stay kept while held down
+        case WM_SYSKEYDOWN: {        // f10 comes as this
+            static bool taken[256];  // kept from the game, so still ours while held down
             const bool repeat = lp & (1 << 30);
             const int vk = int(wp & 0xff);
             if (vk == VK_F9 && AtTitle()) {
@@ -1167,7 +1150,7 @@ static LRESULT CALLBACK hkWndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                     taken[vk] = true;
                     return 0;
                 }
-                taken[vk] = vk == VK_F10;  // F10 would open the window menu
+                taken[vk] = vk == VK_F10;  // f10 would open the window menu
                 for (Mod& m : All())
                     if (m.enabled && m.loaded && m.event && m.event(UC_KEY, vk)) {
                         taken[vk] = true;
@@ -1182,7 +1165,7 @@ static LRESULT CALLBACK hkWndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     return CallWindowProcW(oWndProc, w, msg, wp, lp);
 }
 
-// Without graphics the game has no window. The parts that need one get a window that stays hidden.
+// no graphics, no window. so the parts that need one get a hidden one
 static DWORD g_gameThread;
 static HHOOK g_pump;
 
@@ -1226,7 +1209,7 @@ static DWORD WINAPI WaitForWindow(LPVOID) {
                 Log("could not attach to the game window");
                 return 0;
             }
-            PostMessageW(w, kStart, 0, 0);  // continue on the game thread
+            PostMessageW(w, kStart, 0, 0);
             return 0;
         }
     }
@@ -1260,7 +1243,7 @@ static void Install() {
         Log("game code is not as expected: mods are off");
         return;
     }
-    const auto& s = off::SendChat;  // optional: the console does the same
+    const auto& s = off::SendChat;  // optional, the console does the same
     if (!HookSlot(s.vtable, s.offset, s.expected, (void*)hkSend, (void**)&oSend))
         Log("game chat unavailable, use the console");
     if (!imports::Replace(Base(), "steam_api64.dll", "SteamAPI_Shutdown", (void*)steam::hkShutdown))

@@ -1,5 +1,4 @@
-// What a match is worth, worked out as the game's own server does: the same formulas in the same order with the same
-// rounding, read from the program. Only what this PC saw goes in.
+// the same formulas as the game's own server, in the same order with the same rounding, read from the program
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -24,13 +23,13 @@ struct Gain {
     int character = 0, account = 0, credits = 0;
 };
 
-// The game rounds down after every step, this way.
+// the game rounds down after every step, this way
 inline int Floor(float x) { return _mm_cvt_ss2si(_mm_set_ss(x + x - 0.5f)) >> 1; }
 
 inline Gain Worth(const Match& m) {
     static constexpr float kCharacter[] = {1, 1.25f, 2, 3, 4}, kAccount[] = {1, 1, 1.5f, 2, 2.5f},
                            kCredits[] = {0.8f, 1, 1.5f, 2, 2.5f};
-    constexpr float kMatchToCharacter = 2.5f;  // since 1.2.5.1; supplies are credits only
+    constexpr float kMatchToCharacter = 2.5f;  // since 1.2.5.1. supplies are credits only
     const int d = std::clamp(m.difficulty, 0, 4);
     const auto some = [](int v, int most) { return float(std::clamp(v, 0, most)); };
     Gain g;
@@ -50,7 +49,7 @@ struct Level {
     int64_t total = 0;
 };
 
-// need[n]: from level n + 1 to the next. 0 or the end of the table is the highest level. Returns the levels gained.
+// need[n]: from level n + 1 to the next. 0 or the end of the table is the highest level. returns the levels gained
 inline int Add(Level& l, int amount, const std::vector<int>& need) {
     const int was = l.level;
     if (amount <= 0) return 0;
@@ -70,4 +69,4 @@ inline int Add(Level& l, int amount, const std::vector<int>& need) {
     return l.level - was;
 }
 
-}  // namespace xp
+}

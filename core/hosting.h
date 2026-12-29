@@ -1,5 +1,5 @@
-// Our own server: who is on it, who may join, and opening and closing it. Runs on the game thread except where it says
-// otherwise. Joining needs a pass from the server's info port, which checks Steam ownership, bans, password and mods.
+// getting in takes a pass from the info port, which checks steam, bans, password and mods. game thread unless it says
+// otherwise
 #pragma once
 
 struct Client {
@@ -17,10 +17,10 @@ static net::Server g_server;
 static std::mutex g_shared;
 static net::Info g_info;
 static std::set<std::string> g_banned;
-static std::map<std::string, std::string> g_inside;  // who plays here, and from where
+static std::map<std::string, std::string> g_inside;
 static std::map<std::string, ULONGLONG> g_cooling;   // g_shared guards the last four, for the network threads
 static share::Host& g_uploads = *new share::Host;
-static p2p::Tunnel& g_tunnel = *new p2p::Tunnel;  // stays alive: Windows ends its thread anywhere when the game closes
+static p2p::Tunnel& g_tunnel = *new p2p::Tunnel;  // leaked: windows ends its thread anywhere when the game closes
 
 static struct {
     std::string name = "NMRiH2 server", password;
@@ -45,9 +45,9 @@ static std::set<std::string> ReadIds(const wchar_t* name) {
 
 static bool Synced(const Mod& m) {
     return m.side != Mod::Host;
-}  // runs on the PCs of players, so all have the same: what the host switched on, and nothing else
+}  // runs on the players' pcs, so everybody has the same
 
-// On a server that allows client mods, those of the host are its own business too, unless a shared mod needs them.
+// with client mods allowed, the host's are their own business too, unless a shared one needs them
 static bool Listed(Mod& m) {
     if (!Synced(m) || !m.enabled || !m.loaded) return false;
     if (!g_host.open || m.side == Mod::Both) return true;
@@ -57,8 +57,7 @@ static bool Listed(Mod& m) {
 
 static void UpdateInfo();
 
-// What others need of it. Looking through a large mod takes a while, so only the first time waits for that. Later ones
-// get what we know, and a look in the background tells whether a file changed.
+// looking through a big mod takes a while. the first one waits, later ones get what we know while we check for changes
 static std::shared_ptr<share::Package> PackageOf(const Mod& m, bool fresh = false) {
     if (m.Guarded() || !Synced(m)) return nullptr;
 
@@ -150,7 +149,7 @@ static std::string CheckJoin(const net::Join& j) {  // network thread
     {
         std::lock_guard l(g_shared);
         if (g_banned.count(j.steam)) return "The host banned you";
-        // Somebody else with a copy of their ticket could throw them out this way.
+        // or somebody with a copy of their ticket could throw them out
         const auto in = g_inside.find(j.steam);
         if (in != g_inside.end() && in->second != j.address && j.address != "steam." + j.steam)
             return "Already connected";
@@ -163,7 +162,7 @@ static std::string CheckJoin(const net::Join& j) {  // network thread
     return {};
 }
 
-// Goes out as a line of chat from nobody, which no player can write; extra.inl takes it out again on the other side.
+// a line of chat from nobody, which no player can write. extra.inl takes it out again on the other side
 static void Tell(int id, const std::wstring& text) {
     for (auto& c : g_clients) {
         if (c.left || (id && c.id != id)) continue;
@@ -211,8 +210,7 @@ static void CallOn(void* o, const char* function) {
         Slot<void (*)(void*, void*, void*)>(o, off::VtProcessEvent)(o, f, nullptr);
 }
 
-// A kick asks the player's game to leave, so they read why. Whoever is still here after that loses the connection: the
-// game closes it when their controller goes.
+// asks their game to leave, so they read why. whoever stays loses the controller, and the connection with it
 static void Evict() {
     std::vector<void*> out;
     for (auto& c : g_clients)
@@ -226,7 +224,7 @@ static void Evict() {
     for (void* pc : out) CallOn(pc, "K2_DestroyActor");
 }
 
-// Ends Steam's sessions for those who had a pass, or were connecting, and never arrived.
+// for passes nobody showed up with
 static void EndSessionOf(const std::string& id) {
     if (std::none_of(g_clients.begin(), g_clients.end(), [&](auto& c) { return c.steam == id && c.left <= 1; }))
         steam::End(strtoull(id.c_str(), nullptr, 10));
@@ -243,7 +241,7 @@ void steam::SteamAnswer(uint64_t id, int response) {
         }
 }
 
-// The game asks these when somebody connects. (game mode, options, address, id, error)
+// (game mode, options, address, id, error)
 using PreLoginFn = void (*)(void*, const FString*, const FString*, const void*, FString*);
 using LoginFn = void* (*)(void*, void*, int, const FString*, const FString*, const void*, FString*);
 using PostLoginFn = void (*)(void*, void*);
@@ -274,7 +272,7 @@ static bool Admit(const FString* options, FString* error) {
         return false;
     }
     for (auto& c : g_clients)
-        if (c.token == token && c.left == 1) return true;  // still connecting
+        if (c.token == token && c.left == 1) return true;
     if (const auto p = g_server.Use(token)) {
         if (steam::Said(strtoull(p->steam.c_str(), nullptr, 10)).value_or(0)) {
             EndSessionOf(p->steam);
@@ -289,8 +287,8 @@ static bool Admit(const FString* options, FString* error) {
         c.token = token;
         c.responder = p->responder;
         c.address = p->address;
-        // A server you joined can show your ticket to another one. Steam's network proves who is there, so only that
-        // makes an admin.
+        // a server you joined can show your ticket around. steam's network proves who is there, so only that makes an
+        // admin
         c.admin = ReadIds(L"admins.txt").count(p->steam) != 0;
         if (c.admin && p->address != "steam." + p->steam) {
             c.admin = false;
@@ -335,19 +333,19 @@ static void* hkLogin(void* gm, void* player, int role, const FString* portal, co
     return pc;
 }
 
-// A shared pointer of the engine: the thing itself and its counters.
+// a shared pointer of the engine: the thing and its counters
 struct SharedId {
     void* id;
     void* count;
 };
 
 static SharedId g_arrivingId;
-static SharedId g_hostId;  // kept alive by us, see hkPostLogin
+static SharedId g_hostId;  // we keep it alive, see hkPostLogin
 using LocalPlayerIdFn = SharedId* (*)(void*, SharedId*, int, uint64_t);
 static LocalPlayerIdFn oLocalPlayerId;
 
-// The game keeps the account of each player under the ID of the player at this PC, which is only right on dedicated
-// servers. On ours all would share the host's account object, and everybody the skills of whoever joined last.
+// the game files every account under the player at this pc. fine on dedicated servers, here everybody would get the
+// skills of whoever joined last
 static SharedId* hkLocalPlayerId(void* self, SharedId* out, int user, uint64_t system) {
     if (!g_arrivingId.id || guard::g_arriving <= 0) return oLocalPlayerId(self, out, user, system);
     *out = g_arrivingId;
@@ -355,8 +353,7 @@ static SharedId* hkLocalPlayerId(void* self, SharedId* out, int user, uint64_t s
     return out;
 }
 
-// It keeps none for a player without a login on this PC. We answer its questions about them here (guard.h), so the
-// host's login covers everybody.
+// no login on this pc, no account. guard.h answers for them anyway, so the host's will do
 using LoginAccountFn = void* (*)(void*, void*, const void*);
 static LoginAccountFn oLoginAccount;
 
@@ -370,8 +367,7 @@ static SharedId IdOf(void* pc) {
     return At<SharedId>(state, off::StateId);
 }
 
-// The game gives a character to everybody who may play. A spectator gets none and does not count as a player, and a
-// match starts and ends without them. Scripts keep running through the host's controller when the character is gone.
+// spectators get no character and don't count as players. scripts go on through the host's controller
 static void Seat(void* pc) {
     void* const state = g_host.running && pc ? At<void*>(pc, off::PlayerState) : nullptr;
     if (!state) return;
@@ -431,7 +427,7 @@ static void hkLogout(void* gm, void* pc) {
     UpdateInfo();
 }
 
-// Every line of chat passes here on the server, whoever wrote it.
+// every line of chat on the server, whoever wrote it
 using ServerSayFn = void (*)(void*, const void*);
 static ServerSayFn oServerSay;
 
@@ -498,7 +494,6 @@ static void InstallCommunity() {
     };
 }
 
-// The changes this PC needs before it can join a server. The rows are for the SYNC MODS window.
 struct SyncRow {
     std::wstring name, detail, right, id, thumb;
     bool bad = false;
@@ -507,7 +502,7 @@ struct SyncRow {
 struct Plan {
     std::vector<std::wstring> missing, on, off;
     int values = 0;
-    std::vector<SyncRow> get, enable, disable, change, core; /* core: C++ mods, which nobody sends */
+    std::vector<SyncRow> get, enable, disable, change, core; /* core: c++ mods, which nobody sends */
     std::vector<net::ModInfo> fetch;
     uint64_t bytes = 0;
 
@@ -534,7 +529,7 @@ static struct {
     std::shared_ptr<share::Progress> down;
 } g_ui;
 
-static void HostSelf() {  // our own entry in the player list, once we stand in the map
+static void HostSelf() {
     void* pc = g_player ? At<void*>(g_player, off::PawnController) : nullptr;
     if (!pc || At<uint8_t>(g_player, off::LocalRole) != 3) return;
     for (auto& c : g_clients)
@@ -593,8 +588,7 @@ static bool StartHosting(std::wstring& why) {
     return true;
 }
 
-// Another map is about to open here. The game drops everybody, and those who play with us come back by themselves
-// (SessionTick).
+// the game drops everybody, and they come back by themselves (SessionTick)
 static void LevelGone(const std::wstring& map) {
     ++g_host.round;
     for (auto& c : g_clients)
@@ -607,8 +601,7 @@ static void LevelGone(const std::wstring& map) {
     if (g_host.running) UpdateInfo();
 }
 
-// The game closes and is about to shut Steam down. Our threads must finish with Steam first, and the server leaves the
-// list.
+// steam is about to go, and our threads have to be done with it first
 void WINAPI steam::hkShutdown() {
     auto f = steam::Fn<void (*)()>("SteamAPI_Shutdown");
     g_tunnel.Stop();
@@ -620,7 +613,6 @@ void WINAPI steam::hkShutdown() {
     if (f) f();
 }
 
-// For mods.
 static void ApiClients(void*, void* context, void (*each)(void*, const UnchainedClient*)) {
     for (auto& c : g_clients)
         if (!c.left) {

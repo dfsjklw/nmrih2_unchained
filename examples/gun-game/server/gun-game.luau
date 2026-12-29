@@ -1,4 +1,4 @@
--- Every few kills take your weapon and give you the next one. First through the whole ladder wins.
+-- every few kills you get the next weapon. first through the ladder wins
 local ladder = {}
 for _, name in require("ladder") do
     local item = FindItem(name)

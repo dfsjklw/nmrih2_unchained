@@ -1,4 +1,4 @@
-// The part of JSON that the local save and the service's answers need. Keeps order and numbers as written.
+// keeps order and numbers as written
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -276,4 +276,4 @@ inline bool Parse(const std::string& s, Value& v) {
     r.Space();
     return r.p == r.end;
 }
-}  // namespace json
+}

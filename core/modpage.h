@@ -1,6 +1,4 @@
-// The MODS tab of the home screen, next to CHARACTER and SERVERS (serverpage.h). Made of the game's own widgets, laid
-// out like its Character page: mods on the left, the chosen mod beside them: its picture melting into the scene, what
-// it says about itself, what it needs, and its settings. Game thread only.
+// made of the game's own widgets. game thread only
 #pragma once
 
 namespace page {
@@ -39,14 +37,14 @@ struct Option {
     void* w = nullptr;
     bool isBool = false, fresh = true;
     double shown = 0;
-};  // fresh: the game resets a widget when it first appears, so we set its value after that
+};  // fresh: the game resets a widget when it first appears, so set the value after that
 
 static struct {
     void *home = nullptr, *header = nullptr, *switcher = nullptr, *tree = nullptr, *player = nullptr, *root = nullptr,
          *list = nullptr, *side = nullptr, *add = nullptr, *status = nullptr, *heading = nullptr,
          *panel = nullptr;
     bool failed = false, sure = false;
-    std::vector<Row> rows, needs;  // needs: the mods that the chosen one requires
+    std::vector<Row> rows, needs;
     std::vector<Option> options;
     std::map<void*, int> buttons;
     std::wstring listKey, sideKey, statusText;
@@ -59,7 +57,7 @@ static struct {
     };
 
     std::vector<Late> tints;
-} g;  // tints: a text takes its colour, and a heading of the game its words, only after it first appeared
+} g;  // tints: colours and headings only stick after it first appeared
 
 static std::vector<int> g_clicked;
 static ULONGLONG g_polled;
@@ -69,7 +67,7 @@ static constexpr float kScript[] = {0.05f, 0.58f, 0.37f}, kCore[] = {0.81f, 0.37
 
 enum { Remove = -1, Visit = -2, Folder = -3 };
 
-// Calls a function of the game with plain values. The block holds the result at the given place.
+// the result ends up in the block, at the given place
 struct Block {
     alignas(16) uint8_t b[0x100]{};
 
@@ -96,8 +94,8 @@ static Block Ask(void* o, const char* f, const A&... a) {
     return k;
 }
 
-// With a skill slot free the game opens CHARACTER by itself, just after the menu. Players always have free slots now,
-// so go back to HOME, once, unless the player clicked something first.
+// with a skill slot free the game jumps to CHARACTER. there's always one free now, so jump back once, unless they
+// clicked something
 static ULONGLONG g_stayHome;
 
 static void Say(void* o, const char* f, const std::wstring& t) {
@@ -114,11 +112,11 @@ static void* Part(const char* n) {
 
 static void* New(const char* cls) {
     return Ask(Part("Default__GameplayStatics"), "SpawnObject", Part(cls), g.tree).get<void*>(0x10);
-}  // a plain widget
+}
 
 static void* Make(const char* cls) {
     return Ask(Part("Default__WidgetBlueprintLibrary"), "Create", g.home, Part(cls), g.player).get<void*>(0x18);
-}  // one the game's designers made
+}
 
 static void* Put(void* panel, void* w, Pad p = {}, H h = Fill, V v = VFill, float fill = 0) {
     if (!panel || !w) return nullptr;
@@ -226,7 +224,7 @@ static void* Import(const std::wstring& file) {
     return k.get<void*>(0x18);
 }
 
-// Where a widget keeps one of its variables, or 0.
+// 0 if it has none
 static int Field(void* w, const char* name) {
     const uint64_t n = N(name);
     for (void* c = At<void*>(w, off::ObjectClass); c; c = At<void*>(c, off::StructSuper))
@@ -235,7 +233,7 @@ static int Field(void* w, const char* name) {
     return 0;
 }
 
-// The game's slider shows whole numbers unless told how many digits its steps have.
+// whole numbers unless told how many digits its steps have
 static void Digits(void* slider, double step) {
     int n = 0;
     for (double v = step; n < 3 && std::abs(v - std::round(v)) > 1e-6; ++n) v *= 10;
@@ -244,17 +242,16 @@ static void Digits(void* slider, double step) {
 
 static double Above(double v, double step) {
     return v + step * 0.001;
-}  // the slider rounds down to a step: 0.6 would become 0.5
+}  // it rounds down to a step: 0.6 would become 0.5
 
-constexpr float kFrom = 788, kRight = 84;  // the details go from the list to the edge of the page
+constexpr float kFrom = 788, kRight = 84;  // from the list to the edge of the page
 
 static float Room() {
     RECT r{0, 0, 1920, 1080};
     GetClientRect(g_window, &r);
     return std::clamp(std::max(1920.f, r.right * 1080.f / std::max(1L, r.bottom)) - kFrom - kRight, 400.f, 2400.f);
-}  // the width of the details. The game fits 1920x1080 into any window and adds what is left over
+}  // the game fits 1920x1080 into any window and adds what's left over
 
-// One of our own pictures, drawn the first time and whenever what it shows changed.
 static void* Drawn(const std::wstring& name, const std::wstring& shows,
                    const std::function<bool(const std::wstring&)>& draw) {
     static std::map<std::wstring, std::wstring> made;
@@ -286,12 +283,11 @@ static void* Paper(void* content, Pad pad) {
     Put(all, Tint(0, 0, 0, 0.5f, "MI_UI_PopUp_Background"));
     Put(all, content, pad);
     return all;
-}  // the parts of the game's own windows
+}
 
 static void* Picture(const Mod& m) { return Shot(Texture(m.id, m.name, m.thumb)); }
 
-// One line of the list: the game's button plate, with our content on top that lets clicks through to it, as on the
-// game's loadout.
+// the game's button plate, with our stuff on top that lets clicks through
 static void* Line(void* picture, const std::wstring& name, const std::wstring& below, const std::wstring& right, int id,
                   bool chosen, void** button, const float* tint = nullptr) {
     void *all = New("Overlay"), *plate = Make("W_ButtonBase_C"), *over = New("HorizontalBox"),
@@ -321,7 +317,7 @@ static void* Grip() {
     void* all = New("VerticalBox");
     for (int i = 0; i < 3; ++i) Put(all, Sized(Tint(1, 1, 1, 0.3f), 14, 2), {0, 2, 0, 2});
     return all;
-}  // the usual three lines: this can be dragged
+}
 
 static const wchar_t* Kind(const Mod& m) { return m.native ? L"C++" : m.paks.empty() ? L"LUAU" : L"PAK"; }
 
@@ -360,7 +356,7 @@ static struct {
     float scroll = 0;
 } g_now;
 
-static ULONGLONG g_quiet;  // letting go of a row is not a click on it
+static ULONGLONG g_quiet;  // letting go of a row isn't a click on it
 
 static void Mouse(UINT msg, WPARAM keys, LPARAM where) {
     const int y = short(HIWORD(where));
@@ -408,7 +404,7 @@ static bool Over(void* w, int x, int y) {
     return x >= a.x && x < b.x && y >= a.y && y < b.y;
 }
 
-// Returns the new place when the row was dropped, else -1.
+// the new place when dropped, else -1
 static int Step() {
     auto& d = g_now;
     const int n = int(g.rows.size());
@@ -456,14 +452,13 @@ static int Step() {
     if (to != row) MoveMod(id, to);
     return to;
 }
-}  // namespace drag
+}
 
 static Mod* Chosen() {
     const int n = g_ui.s.mod;
     return n >= 0 && n < int(g_mods.size()) ? &*std::next(g_mods.begin(), n) : nullptr;
 }
 
-// Text at any size, in the font of the game.
 static void* Big(const std::wstring& t, float size, bool capitals) {
     struct Font {
         uint8_t b[96];
@@ -480,7 +475,6 @@ static void* Big(const std::wstring& t, float size, bool capitals) {
     return w;
 }
 
-// The red words between two lines above a part of the page.
 static void* Section(const std::wstring& t) {
     void* w = Heading(t);
     if (const int at = Field(w, "Txt_Divider"))
@@ -488,7 +482,6 @@ static void* Section(const std::wstring& t) {
     return w;
 }
 
-// A small label: a white word on a dark plate of its colour.
 static void Tag(void* to, const std::wstring& word, const float* colour) {
     void *all = New("Overlay"), *text = Words(word, "CSS_BodyText_C");
     Put(all, Tint(colour[0], colour[1], colour[2], 1, "MI_UI_Label_Bg"));
@@ -498,7 +491,7 @@ static void Tag(void* to, const std::wstring& word, const float* colour) {
     Put(to, all, {0, 0, 8, 0});
 }
 
-// A mod that the chosen one needs or cannot run with, like a slot of the loadout. x: nullptr when it is not here.
+// x: nullptr when it isn't here
 static void* Slot(Mod* x, const std::wstring& name, const std::wstring& wrong, bool check) {
     void *all = New("Overlay"), *plate = Make("W_ButtonBase_C"), *over = New("HorizontalBox"),
          *text = New("VerticalBox");
@@ -535,7 +528,7 @@ static void Slots(void* to, const wchar_t* title, const std::vector<void*>& slot
     }
 }
 
-// Only plain web addresses, as they come from the mod.
+// plain web addresses only, the mod wrote them
 static bool Address(const std::wstring& url) {
     if (!url.starts_with(L"https://") && !url.starts_with(L"http://")) return false;
     return url.size() < 500 &&
@@ -654,7 +647,6 @@ static void FillSide() {
     Put(g.side, row, {0, 16, 0, 8}, Left);
 }
 
-// We add our tab to the game's once those exist.
 static bool Build(void* (*servers)()) {
     static const char* const needed[] = {"CanvasPanel",
                                          "VerticalBox",
@@ -787,7 +779,7 @@ static bool Build(void* (*servers)()) {
     Ask(g.header, "SetTabs", list);
     Ask(g.header, "SelectTabByID", N("Home"));
     g_stayHome = GetTickCount64() + 5000;
-    // The line under the tabs ended where the account began, at three quarters.
+    // the line under the tabs stopped at three quarters, where the account was
     native::Each([&](void* o, char*) {
         if (native::NameOf(o) != N("Img_HeaderTab_Line") || !native::Inside(o, g.home, 2)) return false;
         Ask(o, "SetRenderTransformPivot", 0.0, 0.5);
@@ -934,4 +926,4 @@ static void TickMods() {
         Say(g.status, "SetText", g.statusText);
     }
 }
-}  // namespace page
+}

@@ -1,6 +1,4 @@
-// Joining somebody's server: compares mods, downloads script mods from the host after a yes, takes over its mods and
-// settings for the visit, and puts everything back. It names missing core mods and leaves installing them to the
-// player.
+// the server's mods and settings, for the visit only. c++ mods are the player's job
 #pragma once
 
 static struct {
@@ -26,8 +24,8 @@ static std::wstring Size(uint64_t n) {
     return b;
 }
 
-// A client mod of the player's own, on a server that allows those. It stays unlocked: theirs to switch, even there.
-// What answers for the player's responders is always theirs, because the game cannot change to other ones on the way.
+// a client mod of their own stays theirs to switch, even here. so does whatever answers for the responders: the game
+// can't swap those on the way
 static bool Own(const net::Info& i, const Mod& m) {
     if (&m == guard::g_keeper) return true;
     return i.open && m.side == Mod::Client &&
@@ -117,9 +115,8 @@ static Plan Compare(const net::Info& i) {
     return p;
 }
 
-// The server's mods and values, for this visit. They stay in memory, so a crash leaves nothing behind on disk.
-// Downloaded mods are guests: they take the place of the player's own by the same name, which wait here until the visit
-// ends.
+// in memory only, so a crash leaves nothing on disk. downloaded mods take the place of the player's own by the same
+// name, which wait here
 static struct {
     std::list<Mod> away;
     std::vector<std::wstring> guests;
@@ -205,7 +202,7 @@ static void ApplySession(const net::Info& i) {
             SettingsChanged(m);
         Send(m, UC_SYNCED, w != nullptr);
     }
-    // Both sides run the same scripts, so in the server's order.
+    // both sides run the same scripts, so in the server's order
     std::map<std::string, int> at;
     for (auto& w : i.mods) at.emplace(w.id, int(at.size()) - int(i.mods.size()));
     const std::wstring chosen = ChosenId();
@@ -217,7 +214,7 @@ static void ApplySession(const net::Info& i) {
     g_menuDirty = true;
 }
 
-// The script engine asks this when it reads scripts: files that changed during the visit do not run.
+// files that changed during the visit don't run
 static bool AsListed(const Mod& m) {
     for (auto& w : g_session.info.mods)
         if (w.id == Utf8(m.id)) {
@@ -266,7 +263,6 @@ static void StopDownload() {
     g_ui.down.reset();
 }
 
-// Asked in a window over our pages (serverpage.h).
 static void Dialog(std::wstring title, std::vector<std::wstring> lines, std::wstring yes = {},
                    std::wstring no = L"OK") {
     auto& s = g_ui.s;
@@ -304,9 +300,9 @@ static std::string Agreed(const net::Info& i) {
     x.name.clear();
     x.about.clear();
     return net::Pack(net::Write(x));
-}  // what the player said yes to
+}
 
-// The address of a server as this PC reaches it, or nothing. Blocks.
+// blocks. nothing if we can't reach it
 static std::string Reach(const net::Address& a, int& port) {
     port = a.port;
     const uint64_t id = p2p::Id(a.host);
@@ -317,7 +313,7 @@ static std::string Reach(const net::Address& a, int& port) {
 
 static void AskServer(net::Address a);
 
-// Asks the server again and joins if its mods are still what the player agreed to.
+// asks again, in case the mods changed since the player said yes
 static void Enter(net::Address at, std::string password, net::Info theirs) {
     const std::string agreed = Agreed(theirs);
     const uint64_t me = steam::Id();
@@ -401,7 +397,6 @@ static void Enter(net::Address at, std::string password, net::Info theirs) {
     });
 }
 
-// Gets what is missing from the host, then joins. The window shows how far it is (DownloadTick).
 static void Download(net::Address at, std::string password, net::Info theirs, std::vector<net::ModInfo> mods,
                      uint64_t bytes) {
     Dialog(L"DOWNLOADING", {L"..."}, {}, L"CANCEL");
@@ -522,7 +517,6 @@ static void JoinChosen(bool agreed) {
     Enter(k.a, Utf8(s.password), agreed ? g_ui.chosen : k.info);
 }
 
-// What the host's mods want us to know, while we play there.
 static void Listen(ULONGLONG now) {
     static ULONGLONG next;
     static bool busy;
@@ -577,7 +571,7 @@ static void SessionTick() {
         return;
     }
     if (!g_session.played && g_next.empty() &&
-        g_session.again < 3) {  // the game's own startup can pull us back to its title screen: go in again
+        g_session.again < 3) {  // startup can drag us back to the title screen. go in again
         if (World() == g_openedFrom || !AtTitle())
             g_session.back = 0;
         else if (!g_session.back)
@@ -594,7 +588,7 @@ static void SessionTick() {
         if (now - g_session.since > 180000) EndSession("could not connect");
         return;
     }
-    if (!AtTitle()) {  // dead and waiting, or a map is loading: a lost connection ends at the title screen
+    if (!AtTitle()) {  // dead and waiting, or a map is loading. a lost connection ends at the title screen
         g_session.seen = now;
         return;
     }
@@ -608,8 +602,8 @@ static void SessionTick() {
     const auto at = g_session.at;
     const int round = g_session.info.round;
     const std::string pw = g_session.password;
-    const net::Info theirs = g_session.info;  // the server went to another map: follow it. If it did not start one, we
-                                              // left on purpose or the host removed us.
+    // the server changed map, so follow it. if it didn't, we left or got removed
+    const net::Info theirs = g_session.info;
     Background([=] {
         net::Client q;
         net::Info i;

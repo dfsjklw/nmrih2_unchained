@@ -1,4 +1,3 @@
-// Messages and menus: what is on screen. panel.h shows it with the game's own widgets.
 #pragma once
 #include <map>
 #include <string>
@@ -30,7 +29,7 @@ struct Cells {
 };
 
 inline void* g_gridOwner;
-inline std::vector<Cells> g_grid;  // squares to click on
+inline std::vector<Cells> g_grid;
 
 struct Hud {
     std::wstring text;
@@ -39,7 +38,7 @@ struct Hud {
     bool operator==(const Hud&) const = default;
 };
 
-inline std::map<std::wstring, Hud> g_hud;  // what scripts keep on screen
+inline std::map<std::wstring, Hud> g_hud;
 
 inline double Now() { return GetTickCount64() / 1000.0; }
 
@@ -57,4 +56,4 @@ inline void ClosePanel() {
     g_title.clear();
     g_lines.clear();
 }
-}  // namespace chat
+}

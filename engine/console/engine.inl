@@ -1,5 +1,4 @@
-// The game's own console (UKConsole). The game contains it and never creates it, so make one, and register our commands
-// with the engine as it does its own. Typing, history, completion and drawing are all the game's.
+// the game has a console and never makes it, so we do. typing, history, completion and drawing are all its own
 static void Print(const std::wstring& t) { g_con.Print(t); }
 
 static void* Viewport() {
@@ -27,7 +26,7 @@ static FString Text(const std::wstring& t) {
     return {const_cast<wchar_t*>(t.c_str()), int(t.size()) + 1, int(t.size()) + 1};
 }
 
-// The keys go to it straight from the window: the menus of the game would keep some of them.
+// straight from the window, or the game's menus keep some of the keys
 static void Feed(const char* key, int event) {
     void* c = Shell();
     if (!c) return;
@@ -64,7 +63,7 @@ static void Letter(wchar_t t) {
     Virt<bool (*)(void*, int, const FString*)>(c, off::VtConsoleChar)(c, 0, &f);
 }
 
-// What the engine takes for a bound function: copied with slot 0x40, called with slot 0x60
+// what the engine takes for a bound function: copied with slot 0x40, called with slot 0x60
 static uint64_t Quiet(void*) { return 0; }
 
 static std::vector<std::wstring> g_names;
@@ -124,7 +123,7 @@ static void RegisterAll() {
     });
 }
 
-// The engine writes its answers into one of these.
+// the engine writes its answers here
 static std::wstring g_heard;
 
 static void Hear(void*, const wchar_t* t, int, const void*, double) {
@@ -168,8 +167,7 @@ static bool Ask(const std::wstring& line) {
     return true;
 }
 
-// On a server everybody sees the same. We refuse engine variables there (fog, lighting, brightness) and put earlier
-// changes back.
+// no engine variables on a server (fog, lighting, brightness), and earlier changes go back. everybody sees the same
 static std::map<std::wstring, std::wstring> g_before;
 static std::map<std::wstring, bool> g_shows;
 
@@ -208,8 +206,7 @@ static bool Away(const con::Args& a) {
     return true;
 }
 
-// The developers' own cheats that scripts and players may use. The same class also has functions for accounts and
-// purchases, so this list is complete.
+// the class also has functions for accounts and purchases, so it's these and no others
 static bool Developer(const con::Args& a, const std::wstring& line) {
     const std::wstring n = menu::Lower(a[0]);
     static const std::set<std::wstring> anyone{L"stat", L"disconnect", L"fov", L"show"},
@@ -279,8 +276,7 @@ static void Run(const std::wstring& line) {
         g_con.Step(a);
 }
 
-// The console notes a line in its history and passes it to the player's controller. A stand-in takes the line there and
-// runs only what we allow.
+// a stand-in takes the line here and runs only what we allow
 static void (*oCommand)(void*, const FString*);
 
 static FString* Typed(void*, FString* answer, const FString* line, bool) {
@@ -301,8 +297,7 @@ static void hkCommand(void* console, const FString* line) {
     target = old;
 }
 
-// What it suggests while typing. The retail game comes without its list of commands, so this adds ours to the empty
-// result.
+// retail comes without its list of commands, so add ours
 static void (*oSuggest)(void*);
 
 static void hkSuggest(void* console) {

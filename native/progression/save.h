@@ -1,4 +1,3 @@
-// The player's responders with levels, prices and skills to earn, by the game's own tables. The rest is as in the core.
 #pragma once
 #include "../../core/backend.h"
 #include "xp.h"
@@ -10,7 +9,6 @@ class Save : public Backend {
 public:
     Save() { file = "progression.json"; }
 
-    // After a match: what this PC worked out, onto the responder in use and the account.
     xp::Gain Apply(const xp::Match& m) {
         std::lock_guard l(lock_);
         if (!open_) return {};
@@ -36,7 +34,7 @@ public:
         return g;
     }
 
-    // The most supplies that count on a map, or -1 where the game gives nothing.
+    // -1 where the game gives nothing
     int SupplyCap(const std::string& map) {
         std::lock_guard l(lock_);
         if (!open_) return -1;
@@ -54,8 +52,7 @@ protected:
 
     Value Owned(const Value& mine, const char*) override { return mine; }
 
-    // The first time, the player's responders come along from the unlocked game: names, looks and levels, with the
-    // skills their level has places for. That save stays as it is.
+    // first time: names, looks and levels come along from the unlocked game, and that save stays as it is
     Value First() override {
         Value v = Backend::First(), old;
         std::string t;
@@ -83,17 +80,17 @@ protected:
             std::erase_if(d.fields, [](auto& f) { return f.first == "rerollSkill"; });
             d["loadouts"] = Kit();
         }
-        v["time"] = 0;  // a copy in Steam Cloud is newer
+        v["time"] = 0;  // a copy in steam cloud is newer
         return v;
     }
 
-    // What is already on offer stays until the player takes one.
+    // stays on offer until the player takes one
     Value Offer(Value& c) override {
         const Value o = c["data"]["generatedCharacterSkillOptions"];
         return o.kind == Value::List && !o.items.empty() ? o : Skills(c, "");
     }
 
-    // Three, drawn at random from what the player has reached.
+    // three, drawn at random from what the player has reached
     Value Skills(Value& c, const std::string& instead) override {
         const Value all = Table("characterSkills"), brackets = Table("skillWeightBrackets");
         std::vector<std::pair<std::string, double>> pool;
@@ -224,7 +221,7 @@ protected:
     }
 
     Value Own(const std::string& call, const Value& q) override {
-        if (call == "purchasewithvirtualcurrency") return Buy(q, Str(q, "CurrencyId"));  // what the menus ask
+        if (call == "purchasewithvirtualcurrency") return Buy(q, Str(q, "CurrencyId"));
         Value r = Backend::Own(call, q);
         if (call == "createcharacter" && fail_.empty())  // those who retired give somebody new a head start
             if (Value* c = Char(Str(r, "CharacterId")))
@@ -253,7 +250,7 @@ private:
 
     static void Count(Value& v, const std::string& k, int64_t n) { v[k] = Value(std::max<int64_t>(0, v.Int(k)) + n); }
 
-    // need[n]: from level n to the next, counted from 0 like the game does.
+    // need[n]: from level n to the next, counted from 0 like the game does
     std::vector<int> Curve(const char* table) {
         const Value t = Table(table);
         std::vector<int> r;
@@ -276,4 +273,4 @@ private:
         s["totalXp"] = l.total;
     }
 };
-}  // namespace progress
+}

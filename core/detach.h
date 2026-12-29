@@ -1,5 +1,5 @@
-// The game runs on its own. It and the libraries it brings look servers up by name, so we answer that: this PC and
-// plain addresses exist, nothing else does. Steam's library is not among them.
+// the game looks servers up by name. this pc and plain addresses exist, nothing else does. steam's library isn't in on
+// this
 #pragma once
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -74,7 +74,7 @@ static bool Take(void* module) {
     return imports::Replace(base, "WS2_32.dll", "getaddrinfo", (void*)Lookup);
 }
 
-// Epic's library, and PlayFab's for voices. They may come later, when the game asks for them.
+// epic's, and playfab's for voices. may load late
 static constexpr const wchar_t* kTheirs[]{L"EOSSDK-Win64-Shipping.dll", L"PartyWin.dll"};
 
 static void CALLBACK OnLibrary(ULONG why, const Loaded* what, void*) {
@@ -98,4 +98,4 @@ static bool Install() {
         if (HMODULE m = GetModuleHandleW(t); m && !Take(m)) return false;
     return true;
 }
-}  // namespace detach
+}

@@ -1,9 +1,7 @@
-// The third part of the chunk that prelude.inl starts: what makes bigger mods easier, and what a server script puts on
-// the screens and into the worlds of the players who joined. Their side of that is screen.inl.
+// third part of the chunk that prelude.inl starts. screen.inl is the other side of it, on the pcs of joined players
 R"lua(
--- ---- waiting, modules and other help ----
 local loaded = {}
--- What lib\name.luau in the mod's folder returns. It runs once for every script that asks.
+-- what lib\name.luau returns. runs once for every script that asks
 function require(name)
     local l = loaded[name]
     if not l then
@@ -27,7 +25,7 @@ local function step(co, ...)
         end)
     end
 end
--- Runs fn at once. Inside it, Wait(seconds) lets everything else go on for a while.
+-- runs fn at once. Wait(seconds) works in there
 function Async(fn, ...)
     need(fn, "Async")
     step(coroutine.create(fn), ...)
@@ -85,7 +83,7 @@ function Zombie:SetHealth(n)
     end
     return self:SetAttribute("Health", n)
 end
--- What makes the thing in this place of the backpack go. Ammo is a number there and no thing. nil for body armour.
+-- ammo is a number there and no thing. nil for body armour
 local function discard(p, i)
     local b = bag(p)
     local thing = b:Call("GetWeightedBackpackEntryItem", i - 1)
@@ -104,7 +102,7 @@ local function discard(p, i)
         end
         else nil
 end
--- Destroys the item. True when they had it.
+-- true when they had it
 function Player:RemoveItem(name)
     local i = table.find(self:GetItems(), name)
     local go = i and discard(self, i)
@@ -127,7 +125,6 @@ function Player:ClearItems()
     return #l
 end
 
--- ---- zones: who is inside ----
 local Zone = { __index = {} }
 local zones, looking = {}, false
 function Zone.__index:Contains(v)
@@ -161,7 +158,7 @@ function Zone.__index:Remove()
 end
 table.freeze(Zone.__index)
 table.freeze(Zone)
--- Between two corners, or around a point when b is a number. Players count from their middle, looked at ten times a second.
+-- two corners, or around a point when b is a number. players count from their middle, ten times a second
 function CreateZone(a, b)
     local z
     if type(b) == "number" then
@@ -208,7 +205,6 @@ function CreateZone(a, b)
 end
 )lua"
     R"lua(
--- ---- screens and worlds of others ----
 local showing
 function ShowMessage(text, seconds, color)
     SetHudText("\1message", text, 0.5, 0.3, 1.7, color or "ffffff")
@@ -234,7 +230,7 @@ local function call(...)
     end
     return t
 end
--- With a key, a later one takes the place of one that has not gone out yet.
+-- with a key, a later one replaces one that hasn't gone out yet
 local function put(id, key, what)
     local q = queue[id]
     if not q then
@@ -289,7 +285,7 @@ local function hosting()
     return nil
 end
 
--- Everyone:SetHudText(...) and player:SetHudText(...) are SetHudText(...) on their screens, and so on.
+-- Everyone:SetHudText(...) and player:SetHudText(...) are SetHudText(...) on their screens, and so on
 local Everyone_ = {}
 local function hud(name)
     return "hud:" .. name
@@ -411,7 +407,7 @@ local function follow(class, name)
         return fn(self, ...)
     end
 end
--- For what CreateText and CreateLight made.
+-- for what CreateText and CreateLight made
 function Entity:SetText(text)
     self:Get("RootComponent"):Call("K2_SetText", tostring(text))
 end
@@ -444,7 +440,6 @@ end
 function Box:_stick(...)
     return Entity.AttachTo(self, ...)
 end
--- On a player, for everybody else to see.
 local wear = Box.AttachTo
 function Box:AttachTo(who, bone, offset, pitch, yaw, roll)
     local key = keyOf(self)
@@ -459,9 +454,8 @@ end
 
 )lua"
     R"lua(
--- ---- what they answer ----
 local pressed = {}
--- fn(player, down) for this key of any player. Ignores keys while they type or use a menu.
+-- fn(player, down). ignores keys while they type or use a menu
 function OnKey(key, fn)
     need(fn, "OnKey")
     local fresh = not pressed[key]
@@ -536,7 +530,7 @@ end
 local function whole(n, most)
     return type(n) == "number" and n >= 1 and n <= most and n % 1 == 0
 end
--- The player's computer wrote this, so check all of it.
+-- the player's pc wrote this, so check all of it
 local function answered(id, text)
     local ok, a = pcall(FromJson, text)
     local p = GetPlayer(id)
@@ -569,8 +563,8 @@ function SendToServer(text)
     return N.answer(tostring(text))
 end
 
--- Everybody gets the menu. fn(winner, counts) when all have chosen or time is up; winner is nil when nobody chose.
--- Gives a function that calls it off.
+-- fn(winner, counts) when all have chosen or time is up. winner is nil when nobody chose
+-- returns a function that calls it off
 function StartVote(title, options, seconds, fn)
     need(fn, "StartVote")
     options = table.clone(options)

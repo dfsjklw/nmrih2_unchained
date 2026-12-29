@@ -1,7 +1,7 @@
-// What finishing an objective is worth, by the game's own quest names. The game only knows which quests pay; the
-// amounts were on the publisher's server. These were read off the screen in official matches (the community's Info
-// Compendium, version 1.2.5.1). Raven Rock follows the publisher's own total instead.
-// Not measured by anybody, so worth nothing here: Q_ScenarioStart2_GasStation_UV and Q_Survival_Heli_ExtractFailXPed1.
+// what a quest pays, by the game's own name for it. the amounts were on the publisher's server, so these are read off
+// the screen in official matches (the community's Info Compendium, version 1.2.5.1). raven rock follows the
+// publisher's own total instead. nobody measured Q_ScenarioStart2_GasStation_UV and Q_Survival_Heli_ExtractFailXPed1,
+// so they pay nothing
 #pragma once
 #include <algorithm>
 #include <set>
@@ -9,7 +9,7 @@
 #include <string_view>
 
 namespace rewards {
-// Of the endings and of the extractions only the best one counts, everything else adds up.
+// only the best ending and the best extraction count, everything else adds up
 enum Kind { Objective, Ending, Extraction };
 
 struct Reward {
@@ -31,7 +31,7 @@ inline constexpr Reward kRewards[] = {
     {"MD_PowerPlant", "QG_FirewatchTower", 300},
     {"MD_PowerPlant", "QG_GasStation_01", 300},
     {"MD_PowerPlant", "QG_Bar", 300},
-    {"MD_PowerPlant", "Q_PowerPlant_MainGate_Filtration", 500},  // the gate; A and B are the two laptops before it
+    {"MD_PowerPlant", "Q_PowerPlant_MainGate_Filtration", 500},  // the gate. A and B are the two laptops before it
     {"MD_PowerPlant", "Q_PowerPlant_MainGate_FiltrationA", 500},
     {"MD_PowerPlant", "Q_PowerPlant_MainGate_FiltrationB", 500},
     {"MD_PowerPlant", "Q_PowerPlant_MainGate_Substation", 500},
@@ -94,8 +94,8 @@ inline constexpr Reward kRewards[] = {
     {"MD_Hospital", "Q_Hospital_Extract", 200, Extraction},
     {"MD_Hospital", "Q_Hospital_Extract_Fastrope", 200, Extraction},
 
-    // The five were seen as 500, 500, 500, 1000, 500 and 200, which is 3200; the publisher says that a full run is
-    // always 7750 responder experience, so 3100. Which one is 100 lower is a guess.
+    // seen as 500, 500, 500, 1000, 500 and 200, which is 3200. the publisher says a full run is always 7750 responder
+    // experience, so 3100. which one is 100 lower is a guess
     {"MD_Bunker", "Q_1E_BlastDoorOpened", 500},
     {"MD_Bunker", "Q_1G_PowerStation_Restart_IMP", 500},
     {"MD_Bunker", "Q_1G_PowerStation_Restart_VIP", 500},
@@ -109,14 +109,14 @@ inline constexpr Reward kRewards[] = {
     {"MD_Bunker", "Q_1N_ExtractHeli", 200, Extraction},
     {"MD_Bunker", "Q_1N_ExtractTrain", 200, Extraction},
 
-    // Every survival map
+    // every survival map
     {"", "Q_Survival_Wave_01", 700},
     {"", "Q_Survival_Wave_02", 700},
     {"", "Q_Survival_Wave_03", 700},
     {"", "QG_Extraction", 400, Extraction},
 };
 
-// Critical supplies on a map, and what each is worth in credits. They are not held to the map's cap.
+// credits for each critical supply. the map's cap doesn't apply
 constexpr int kCritical = 300;
 
 constexpr int Criticals(std::string_view map) {
@@ -139,7 +139,7 @@ constexpr const Reward* Find(std::string_view map, std::string_view quest) {
     return nullptr;
 }
 
-// Everything these quests are worth together. extracted: with the extraction, also if its quest was not seen to end.
+// extracted: with the extraction, also if its quest was not seen to end
 inline int Worth(std::string_view map, const std::set<std::string>& done, bool extracted) {
     int sum = 0, ending = 0, extraction = 0;
     for (auto& q : done)
@@ -158,4 +158,4 @@ inline int Worth(std::string_view map, const std::set<std::string>& done, bool e
     }
     return sum + ending + extraction;
 }
-}  // namespace rewards
+}

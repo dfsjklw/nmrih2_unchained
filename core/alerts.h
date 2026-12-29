@@ -1,14 +1,12 @@
-// Alerts of the menu that mean nothing here.
 #pragma once
 
 namespace alerts {
-// As OK does, on every one with this in its text.
 static void Close(const wchar_t* part, const char* what) {
     static const std::set<uint64_t> kinds{native::N("TextBlock"),       native::N("RichTextBlock"),
                                           native::N("CommonTextBlock"), native::N("CommonRichTextBlock"),
                                           native::N("KTextBlock"),      native::N("KRichTextBlock")};
     const uint64_t popup = native::N("W_SimplePopup_C");
-    std::vector<void*> found;  // dismissed ones stay around, so there can be several
+    std::vector<void*> found;  // dismissed ones stick around, so there can be several
     if (!native::Alert()) return;
     native::Each([&](void* o, char*) {
         if (!kinds.count(native::ClassOf(o))) return false;
@@ -28,7 +26,7 @@ static void Close(const wchar_t* part, const char* what) {
         }
 }
 
-// The menu measures how far the publisher's matchmaking is and complains when it cannot. Nobody here uses it.
+// the menu whines when it can't measure matchmaking. nobody here has any
 static void NoMatchmaking() {
     static ULONGLONG next, first;
     const ULONGLONG now = GetTickCount64();
@@ -38,7 +36,7 @@ static void NoMatchmaking() {
     if (now - first < 120000) Close(L"QoS", "matchmaking");
 }
 
-// "Host closed the connection", when the server only went to another map and we follow.
+// "Host closed the connection", when it only changed map
 static void Moved() {
     static ULONGLONG next;
     const ULONGLONG now = GetTickCount64();
@@ -46,4 +44,4 @@ static void Moved() {
     next = now + 1000;
     Close(L"", "connection");
 }
-}  // namespace alerts
+}

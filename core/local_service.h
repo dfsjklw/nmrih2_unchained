@@ -1,5 +1,4 @@
-// Answers the game's web requests on this PC. The game gets a loopback address in place of the publisher's (guard.h).
-// One function (backend.h) handles what comes in and writes the reply. Every request ends here.
+// the game asks this instead of the publisher. every request ends here
 #pragma once
 #include "json.h"
 #include "net.h"
@@ -56,7 +55,7 @@ public:
         listen_.Close();
     }
 
-    // The address the game asks instead. The key keeps web pages and other programs from using it.
+    // the key keeps web pages and other programs out
     std::string Url(const std::string& url) const {
         if (!url.starts_with("https://")) return {};
         const size_t p = url.find('/', 8);
@@ -158,4 +157,4 @@ private:
     std::string key_;
     int port_ = 0;
 };
-}  // namespace local
+}

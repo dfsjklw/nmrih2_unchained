@@ -1,7 +1,6 @@
-// Mods straight from the host's PC to the joining player. They travel over the info port, so through Steam wherever the
-// game does. The hash of a mod's file list identifies it. The player agrees to that list before the transfer starts,
-// and we check every file against it. Both sides handle scripts and assets only and refuse programs. The joining side
-// asks for small pieces and slows down as soon as they queue up, which leaves the host's connection free for the game.
+// mods straight from the host, over the info port. the player agrees to a list of files first and every file gets
+// checked against it. no programs. asks for small pieces and slows down when they queue up, so the game keeps its
+// connection
 #pragma once
 #include "net.h"
 #include <compressapi.h>
@@ -31,7 +30,6 @@ struct Package {
     uint64_t bytes = 0;
 };
 
-// ---- what a mod is made of -----------------------------------------------------------------------
 inline fs::path FromUtf8(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
 
 inline std::string ToUtf8(const fs::path& p) {
@@ -87,8 +85,7 @@ inline bool GoodHash(const std::string& s) {
     return s.size() == 64 && s.find_first_not_of("0123456789abcdef") == std::string::npos;
 }
 
-// A path that stays inside the mod's folder on any Windows, and a kind of file mods may have. Leaves out what the
-// player's own copy keeps there.
+// stays inside the mod's folder on any windows. leaves out what the player's own copy keeps there
 inline bool GoodPath(const std::string& p) {
     if (p.empty() || p.size() > 180) return false;
     const std::string l = Lower(p);
@@ -128,7 +125,7 @@ inline std::string Listing(const std::vector<File>& files) {
     return s;
 }
 
-// Reads a list from a stranger.
+// from a stranger
 inline bool ReadList(const std::string& s, std::vector<File>& files, uint64_t& bytes) {
     files.clear();
     bytes = 0;
@@ -153,7 +150,7 @@ inline bool ReadList(const std::string& s, std::vector<File>& files, uint64_t& b
     return names.count("mod.ini") != 0;
 }
 
-// The files of a mod on this PC. Empty when we cannot send it. Reads only changed files again.
+// empty when we can't send it. reads only changed files again
 inline std::shared_ptr<Package> Scan(const fs::path& dir) {
     struct Seen {
         uint64_t size;
@@ -204,7 +201,6 @@ inline std::shared_ptr<Package> Scan(const fs::path& dir) {
     return p;
 }
 
-// ---- pieces --------------------------------------------------------------------------------------
 struct Head {
     uint32_t file, piece, raw, packed;
 };  // packed == raw: stored without compression
@@ -244,8 +240,7 @@ inline uint32_t PieceSize(uint64_t size, uint32_t piece) {
     return at >= size ? 0 : uint32_t(std::min<uint64_t>(kPiece, size - at));
 }
 
-// Like net's Transfer, with two differences: it stops at once when told to, and it gives up only after a while without
-// progress.
+// stops at once when told to, and gives up only after a while without progress
 inline bool Move(SOCKET s, char* p, size_t n, bool write, const std::function<bool()>& stop, ULONGLONG idle) {
     ULONGLONG last = GetTickCount64();
     while (n) {
@@ -272,7 +267,6 @@ inline void Quick(SOCKET s) {
     setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<char*>(&on), sizeof on);
 }
 
-// ---- the host ------------------------------------------------------------------------------------
 class Host {
 public:
     std::atomic<int> players{16};  // players served at a time, the others wait
@@ -288,7 +282,7 @@ public:
 
     int Busy() const { return busy_; }
 
-    // One connection, after the password check. Runs on its thread until the other side has enough.
+    // own thread, after the password check
     void Serve(SOCKET s, const std::string& hash, const std::function<bool()>& stop) {
         std::shared_ptr<Package> p;
         {
@@ -320,8 +314,8 @@ public:
         Packer pack;
         std::ifstream f;
         uint32_t open = kList;
-        // Whoever asks for nothing has to go, as others wait for the place. After the list a player's PC looks for what
-        // it has already, which takes a while.
+        // whoever asks for nothing has to go, others wait for the place. after the list they look for what they
+        // already have, which takes a while
         int64_t patience = 90000;
         bool listed = true;
         for (;;) {
@@ -386,7 +380,6 @@ private:
     }
 };
 
-// ---- whoever joins -------------------------------------------------------------------------------
 struct Progress {
     std::atomic<bool> cancel{false};
     std::atomic<uint64_t> done{0}, total{0}, wire{0};
@@ -397,7 +390,6 @@ inline fs::path Folder(const fs::path& root, const std::string& id, const std::s
     return root / L"synced" / id / hash.substr(0, 16);
 }
 
-// Downloaded before and still what it was.
 inline std::shared_ptr<Package> Have(const fs::path& root, const std::string& id, const std::string& hash) {
     if (!GoodId(id) || !GoodHash(hash)) return nullptr;
     const fs::path d = Folder(root, id, hash);
@@ -407,14 +399,14 @@ inline std::shared_ptr<Package> Have(const fs::path& root, const std::string& id
     return p && p->hash == hash ? p : nullptr;
 }
 
-struct Pace {  // how much may be on its way: more while pieces come back at once, less when they queue up somewhere
+struct Pace {  // how much may be on its way: more while pieces come back at once, less when they queue up
     double size = 4 * kPiece, best = 1e9, low = 1e9, came = 0, last[8]{};
     size_t n = 0;
     ULONGLONG until = 0;
 
     void Came(
         uint32_t raw,
-        double ms) {  // judged once per round by its quickest piece: a lost packet holds up a few, a queue holds up all
+        double ms) {  // judged by the quickest piece of a round: a lost packet holds up a few, a queue holds up all
         best = std::min(best, ms);
         low = std::min(low, ms);
         last[n++ % 8] = ms;
@@ -433,12 +425,11 @@ struct Pace {  // how much may be on its way: more while pieces come back at onc
     }
 };
 
-// Fetches one mod into its folder. What arrived stays there for the next try. Blocks. Returns the reason it failed;
-// "wait" when the host is busy with others.
+// blocks. returns why it failed, "wait" when the host is busy. what arrived stays for the next try
 class Taker {
 public:
     Pace pace;
-    bool got = false;  // got: something new arrived
+    bool got = false;
 
     std::string Take(const std::string& ip, int port, const std::string& password, const ModInfo& m,
                      const fs::path& root, const std::vector<fs::path>& reuse, Progress& now) {
@@ -629,8 +620,7 @@ private:
     }
 };
 
-// All of them, trying again when the connection breaks. "where" finds the server again: its address on this PC and
-// port. Blocks.
+// blocks. where: finds the server again, its address on this pc and port
 inline std::string TakeAll(const std::vector<ModInfo>& mods, const std::string& password, const fs::path& root,
                            const std::function<std::vector<fs::path>(const std::string&)>& reuse,
                            const std::function<std::string(int&)>& where, Progress& now) {
@@ -665,7 +655,7 @@ inline std::string TakeAll(const std::vector<ModInfo>& mods, const std::string& 
     return {};
 }
 
-// Old downloads make room, those used longest ago first. Runs before anything is in use.
+// used longest ago goes first. runs before anything is in use
 inline void Tidy(const fs::path& root, uint64_t most) {
     std::error_code e;
 
@@ -702,4 +692,4 @@ inline void Used(const fs::path& dir) {
     std::error_code e;
     fs::last_write_time(dir, fs::file_time_type::clock::now(), e);
 }
-}  // namespace share
+}

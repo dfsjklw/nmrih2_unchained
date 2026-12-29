@@ -1,5 +1,3 @@
-// The console: turns on the game's own console, registers commands with it, and implements the cheats, which the Cheats
-// mod adds to it. Cheats only work in games hosted on this machine.
 #include "draw.h"
 #include <atomic>
 #include <mutex>
@@ -8,7 +6,7 @@
 #include "../../sdk/game.h"
 #include "../bridge.h"
 
-extern char* Unchained_Image;  // the game; tests point it at a stand-in
+extern char* Unchained_Image;  // the game, or the stand-in of the tests
 
 namespace feature_console {
 
@@ -85,7 +83,6 @@ static std::optional<std::wstring> ReadText(const std::wstring& path) {
 static void Print(const std::wstring& t);
 static bool Open();
 
-// ---- the player ---------------------------------------------------------------------------------
 static void *g_char, *g_move;
 static bool g_noclip, g_god, g_ammo, g_stamina, g_notarget, g_notargetSet, g_godSet;
 static double g_speed = 1200, g_time = 1;
@@ -108,7 +105,7 @@ static bool Mine() {
 
 static void* Controller() { return g_char ? At<void*>(g_char, off::PawnController) : nullptr; }
 
-// The game's own developer commands. Retail builds do not create the object for the player, so make it on first use.
+// retail builds don't make this object for the player, so do it on first use
 static void* Cheats() {
     void* pc = Controller();
     if (!pc) return nullptr;
@@ -133,7 +130,6 @@ static void Cheat(int vt) {
     if (void* c = Cheats()) Virt<void (*)(void*)>(c, vt)(c);
 }
 
-// Calls a static script function of the engine, such as those of KismetStringLibrary.
 struct Script {
     const wchar_t* library;
     const char* name;
@@ -181,7 +177,6 @@ static std::wstring NameText(uint64_t n) {
     return t;
 }
 
-// ---- items --------------------------------------------------------------------------------------
 static std::vector<std::wstring> g_items;
 static bool g_itemsRead;  // "Type:Name", as the game calls them
 
@@ -242,7 +237,6 @@ static void Give(const con::Args& a) {
     }
 }
 
-// ---- hooks --------------------------------------------------------------------------------------
 static bool (*oItem)(void*, void*);
 
 static bool hkItem(void* set, void* data) {
@@ -324,7 +318,7 @@ static void hkMove(void* c, const Vec3* input, float dt) {
         oMove(c, input, dt);
         return;
     }
-    // The game's own movement runs without a mode, so it stands still. Then we put the player where they fly.
+    // without a mode the game's own movement stands still. then we put them where they fly
     const Vec3 none{}, in = *input;
     At<uint8_t>(c, off::MovementMode) = 0;
     At<Vec3>(c, off::Velocity) = {};
@@ -349,7 +343,7 @@ static void hkMove(void* c, const Vec3* input, float dt) {
                                                                                            nullptr, 1);
 }
 
-// Brings the player in line with the switches; also after a respawn.
+// also after a respawn
 static bool g_drop;  // the player switched a mod on or off: it may have added these
 
 static void Tick() {
@@ -378,7 +372,6 @@ static void Tick() {
         }
 }
 
-// ---- commands -----------------------------------------------------------------------------------
 #include "engine.inl"
 
 static std::vector<std::pair<std::wstring, std::string>> Maps() {
@@ -537,7 +530,6 @@ static bool Setting(const con::Args& a) {
     return true;
 }
 
-// ---- window and keys ----------------------------------------------------------------------------
 static void Publish() {
     std::wstring corner;
     if (g_on && g_char) {
@@ -590,7 +582,7 @@ static DWORD WINAPI Window(void*) {
     return 0;
 }
 
-// A key with a command must stay quiet while the player types in the game's chat or uses a menu.
+// quiet while they type in the game's chat or use a menu
 static bool Typing() {
     CURSORINFO c{sizeof c};
     if (GetCursorInfo(&c) && (c.flags & CURSOR_SHOWING) && c.hCursor) return true;
@@ -615,7 +607,7 @@ static bool Typing() {
 
 static bool ToggleKey(int vk) {
     return MapVirtualKeyW(UINT(vk), MAPVK_VK_TO_VSC) == 0x29;
-}  // the key left of 1 on any keyboard; the game itself only knows it on some
+}  // the key left of 1 on any keyboard. the game itself only knows it on some
 
 static bool Key(int vk) {
     if (ToggleKey(vk))
@@ -700,7 +692,7 @@ bool Load(const UnchainedApi* api, void* self) {
             if (Now() - since > 2) since = Now(), n = 0;
             if (++n <= 5) g_api->print(g_self, l.c_str());
         }
-    };  // answers to binds and chat commands
+    };
     g_con.readFile = [](const std::wstring& f) { return ReadText(g_dir + L"\\cfg\\" + f); };
     g_con.changed = [] {
         if (!g_loading) g_saveSoon = true;
@@ -793,4 +785,4 @@ bool Event(int event, intptr_t arg) {
     Publish();
     return used;
 }
-}  // namespace feature_console
+}
