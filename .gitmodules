@@ -25,3 +25,6 @@
 [submodule "plugins/photo-mode"]
 	path = plugins/photo-mode
 	url = ../nmr2u_photo-mode.git
+[submodule "plugins/stow-flashlight"]
+	path = plugins/stow-flashlight
+	url = ../nmr2u_stow-flashlight.git
