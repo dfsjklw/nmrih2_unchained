@@ -31,3 +31,6 @@
 [submodule "plugins/zombie-children"]
 	path = plugins/zombie-children
 	url = ../nmr2u_zombie-children.git
+[submodule "plugins/match-stats"]
+	path = plugins/match-stats
+	url = ../nmr2u_match-stats.git

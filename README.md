@@ -98,6 +98,7 @@ Each of these has its own page with a download and instructions. They also work 
 - [Backpack](https://github.com/dysphie/nmr2u_backpack): a bag you can wear and store items in
 - [Photo Mode](https://github.com/dysphie/nmr2u_photo-mode): pauses the game and lets you fly a camera around for screenshots
 - [Stow Flashlight](https://github.com/dysphie/nmr2u_stow-flashlight): puts the flashlight away so you can hold pistols with both hands
+- [Match Stats](https://github.com/dysphie/nmr2u_match-stats): shows what everybody did in a match and replays where they went
 - [KZ](https://github.com/dysphie/nmr2u_kz): a timer, checkpoints and teleports for KZ maps
 - [Hatsune Miku Responder](https://github.com/dysphie/nmr2u_hatsune-miku): replaces your responder with Hatsune Miku. Only you can see her
 - [All Runners](https://github.com/dysphie/nmr2u_all-runners) (C++): turns every shambler into a runner
