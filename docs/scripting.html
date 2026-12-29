@@ -578,7 +578,7 @@ Entity:GetProperties() -> table :: Lists property names and types.
 Entity:GetFunctions() -> table
 Entity:Get(name) -> value :: Reads a property. Paths such as "Supplies.NormalSupplies" and "Slots[2]" work.
 Entity:Set(name, value) -> boolean :: Writes a property. A game function, where one exists, also triggers the game's own follow-up.
-Entity:Call(name, ...) -> value :: Calls a function of the entity. Returns a table for several results.
+Entity:Call(name, ...) -> value :: Calls a function of the entity. Returns a table for several results. On the server it also runs the owner's own functions, like `ClientEquipItem`, on their PC.
 Entity:CallNamed(name, args) -> value :: Calls a function with named arguments, as { Name = value }.
 Entity:Watch(name, fn) -> id :: Calls fn(now, old, entity) when a property changes.
 Entity:Has(name) -> boolean
