@@ -2147,7 +2147,6 @@ int wmain(int argc, wchar_t** argv) {
         const fs::path dl = fs::path(g_root) / L"downloads";
         fs::remove_all(dl);
         fs::create_directories(dl / L"m" / L"My Mod");
-        addon::g_downloads = dl.wstring();
         auto write = [](const fs::path& p, const std::string& t) { std::ofstream(p, std::ios::binary) << t; };
         auto run = [&](const std::wstring& args, const wchar_t* in) {
             const std::wstring c =
@@ -2190,11 +2189,21 @@ int wmain(int argc, wchar_t** argv) {
             write(dl / L"two.zip", tar + zip);
         }
         Click(ui::TabMods);
-        Click(ui::ModAdd);
-        std::set<std::wstring> seen(g_ui.s.zips.begin(), g_ui.s.zips.end());
-        Check(g_ui.s.picking && seen.count(L"good") && !seen.count(L"holiday") && !seen.count(L"broken") &&
-                  !seen.count(L"slip"),
-              "only zips that are mods are offered");
+        static fs::path picked;
+        addon::g_browse = [](HWND) { return picked; };
+        auto add = [&](const wchar_t* zip) {
+            picked = zip ? dl / zip : fs::path();
+            g_ui.s.dialogTitle.clear();
+            Click(ui::ModAdd);
+            Pump(300);
+        };
+        add(nullptr);
+        Check(g_ui.s.dialogTitle.empty() && g_ui.s.modStatus.empty(), "closing the file window does nothing");
+        for (auto [zip, why] : {std::pair{L"holiday.zip", L"Not a mod"}, {L"broken.zip", L"Not a zip"},
+                                {L"slip.zip", L"Unsafe zip"}}) {
+            add(zip);
+            Check(g_ui.s.dialogTitle.empty() && g_ui.s.modStatus == why, "a zip that is no mod says why");
+        }
         Check(addon::Inspect(dl / L"slip.zip") == L"Unsafe zip", "a zip that writes outside its folder is refused");
         std::wstring id;
         for (auto* z :
@@ -2203,28 +2212,24 @@ int wmain(int argc, wchar_t** argv) {
             Check(!why.empty() && id.empty(), Narrow(std::wstring(z) + L": " + why).c_str());
         }
         const auto before = g_mods.size();
-        g_ui.s.zip = int(std::find(g_ui.s.zips.begin(), g_ui.s.zips.end(), L"good") - g_ui.s.zips.begin());
-        Click(ui::ZipInstall);
-        Check(g_ui.s.dialogTitle == L"INSTALL MOD" && g_mods.size() == before, "asks first");
+        add(L"good.zip");
+        Check(g_ui.s.dialogTitle == L"INSTALL MOD" && g_ui.s.dialog[0] == L"good" && g_mods.size() == before,
+              "asks first");
         Click(ui::Yes);
         for (int i = 0; i < 40 && g_mods.size() == before; ++i) Pump(100);
         auto mine = [] {
             return std::find_if(g_mods.begin(), g_mods.end(), [](auto& m) { return m.id == L"my-mod"; });
         };
         auto m = mine();
-        Check(m != g_mods.end() && !m->enabled && !m->loaded && m->settings.size() == 1 && !g_ui.s.picking &&
+        Check(m != g_mods.end() && !m->enabled && !m->loaded && m->settings.size() == 1 &&
                   &*std::next(g_mods.begin(), g_ui.s.mod) == &*m,
               "installed, chosen and switched off");
         if (m != g_mods.end()) {
             WriteSetting(*m, m->settings[0], 7);
-            Click(ui::ModAdd);
-            Click(ui::ZipInstall);
-            g_ui.s.dialogTitle.clear();
             id.clear();
             Check(addon::Install(g_root, dl / L"good.zip", id).empty() && id == L"my-mod", "updates");
             ReadSettings(*m);
             Check(m->settings[0].value == 7, "and keeps your settings");
-            Click(ui::ZipBack);
             Click(ui::Mod + int(std::distance(g_mods.begin(), m)));
             Click(ui::ModRemove);
             Check(g_ui.s.dialogTitle == L"REMOVE MOD", "asks before removing");
@@ -2555,48 +2560,6 @@ int wmain(int argc, wchar_t** argv) {
                       make("x-old", "Unchained=1.0\n")->error.empty() &&
                       make("x-odd", "Requires=??\n")->error == L"Invalid Requires",
                   "mods for a newer Unchained, and mistakes, say so");
-            // EXPORT
-            const fs::path d = fs::path(g_root) / "mods/a-app";
-            fs::create_directories(d / "server");
-            fs::create_directories(d / "data");
-            fs::create_directories(d / "assets");
-            write(d / "server/a.luau", "Log('x')");
-            write(d / "config.ini", "[Settings]");
-            write(d / "data/a.txt", "save");
-            write(d / "notes.docx", "x");
-            write(d / L"assets/Mi\u00f1o.txt", "text");
-            g_ui.s.modStatus.clear();
-            int n = 0;
-            for (auto& mod : g_mods) {
-                if (&mod == app) break;
-                ++n;
-            }
-            Click(ui::Mod + n);
-            auto go = [&] {
-                Click(ui::ModExport);
-                for (int i = 0; i < 60 && g_ui.s.modStatus == L"Exporting..."; ++i) Pump(100);
-            };
-            go();
-            Check(g_ui.s.modStatus == L"Saved without 1 file" && fs::exists(dl / L"a-app_1.0.zip"),
-                  "a mod is exported");
-            fs::remove(d / "notes.docx");
-            go();
-            Check(g_ui.s.modStatus == L"Saved to Downloads" && fs::exists(dl / L"a-app_1.0 (2).zip"),
-                  "again, next to the first");
-            fs::remove_all(d);
-            std::wstring got;
-            const auto why = addon::Install(g_root, dl / L"a-app_1.0.zip", got);
-            if (!why.empty()) printf("     %s\n", Narrow(why).c_str());
-            Check(got == L"a-app" && fs::exists(d / "server/a.luau") && fs::exists(d / L"assets/Mi\u00f1o.txt") &&
-                      !fs::exists(d / "config.ini") && !fs::exists(d / "data") && !fs::exists(d / "notes.docx"),
-                  "and installs elsewhere, without settings and saves");
-            app->version = L"beta";
-            go();
-            Check(g_ui.s.modStatus == L"Invalid version", "mistakes are named");
-            app->version = L"1.0";
-            WritePrivateProfileStringW(L"Mod", L"Id", L"else", (app->dir + L"\\mod.ini").c_str());
-            go();
-            Check(g_ui.s.modStatus == L"Folder and Id differ", "before others find them");
             for (auto* name : {L"a-app", L"m-mid", L"z-lib", L"b-foe", L"x-one", L"x-two", L"x-self", L"x-new",
                                L"x-old", L"x-odd"}) {
                 if (Mod* mod = needs::Find(name)) {

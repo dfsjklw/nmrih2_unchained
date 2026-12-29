@@ -181,21 +181,13 @@ static void SetEnabled(Mod& m, bool on) {
 
 static void Switch(Mod& m, bool on);
 
-static void PickZips() {
-    auto& s = g_ui.s;
-    g_ui.zips = addon::Find();
-    s.zips.clear();
-    for (auto& z : g_ui.zips) s.zips.push_back(z.stem().wstring());
-    s.zip = s.zips.empty() ? -1 : 0;
-    s.modStatus.clear();
-    s.picking = true;
-}
-
-static void InstallChosen() {
-    auto& s = g_ui.s;
-    if (s.zip < 0 || s.zip >= int(g_ui.zips.size())) return;
-    const auto zip = g_ui.zips[size_t(s.zip)];
-    Dialog(L"INSTALL MOD", {zip.stem().wstring(), L"", L"Only install mods you trust."}, L"INSTALL", L"CANCEL");
+static void InstallMod(const addon::fs::path& zip, bool native, bool pak) {
+    Dialog(L"INSTALL MOD",
+           {zip.stem().wstring(), L"",
+            native ? L"This mod gets full access to your PC."
+            : pak  ? L"This mod can carry code we can't check."
+                   : L"Only install mods you trust."},
+           L"INSTALL", L"CANCEL");
     g_ui.yes = [zip] {
         static bool busy;
         if (busy) return;
@@ -214,7 +206,6 @@ static void InstallChosen() {
                     return;
                 }
                 Log("installed %s", Narrow(id).c_str());
-                t.picking = false;
                 t.modStatus.clear();
                 WritePrivateProfileStringW(L"Remove", id.c_str(), nullptr, MainIni().c_str());
                 auto it = std::find_if(g_mods.begin(), g_mods.end(), [&](auto& m) { return m.id == id; });
@@ -237,6 +228,24 @@ static void InstallChosen() {
             });
         });
     };
+}
+
+static void PickMod() {
+    static bool open;
+    if (std::exchange(open, true)) return;
+    g_ui.s.modStatus.clear();
+    Background([over = g_window] {
+        const auto zip = addon::g_browse(over);
+        bool native = false, pak = false;
+        const auto why = zip.empty() ? L"" : addon::Inspect(zip, &native, &pak);
+        OnGameThread([=] {
+            open = false;
+            if (zip.empty() || g_session.on) return;
+            g_menuDirty = true;
+            g_ui.s.modStatus = why;
+            if (why.empty()) InstallMod(zip, native, pak);
+        });
+    });
 }
 
 // mods somebody copied in while we were running. waits till the folder stops growing
@@ -368,34 +377,6 @@ static void MoveMod(const std::wstring& id, int to) {
     g_menuDirty = true;
 }
 
-static void ExportMod(const Mod& m) {
-    static bool busy;
-    auto& s = g_ui.s;
-    if (busy || addon::BuiltIn(m.id) || m.removed || m.locked) return;
-    if (!m.error.empty()) {
-        s.modStatus = m.error;
-        return;
-    }
-    busy = true;
-    s.modStatus = L"Exporting...";
-    Background([root = g_root, dir = m.dir, id = m.id, name = m.name, version = m.version, native = m.native] {
-        const auto r = addon::Export(root, dir, id, name, version, native);
-        OnGameThread([=] {
-            busy = false;
-            g_menuDirty = true;
-            for (auto& f : r.left) Log("export: left out %s", Narrow(f).c_str());
-            if (!r.why.empty())
-                Log("export: %s", Narrow(r.why).c_str());
-            else
-                Log("exported %s", Narrow(r.file).c_str());
-            g_ui.s.modStatus = !r.why.empty()   ? r.why
-                               : r.left.empty() ? L"Saved to Downloads"
-                                                : L"Saved without " + std::to_wstring(r.left.size()) +
-                                                      (r.left.size() == 1 ? L" file" : L" files");
-        });
-    });
-}
-
 static void AskRemove(Mod& m) {
     if (addon::BuiltIn(m.id) || m.removed) return;
     Dialog(L"REMOVE MOD", {m.name}, L"REMOVE", L"CANCEL");
@@ -473,9 +454,7 @@ static void Click(int id) {
                     s.modStatus = L"Restart to apply";
             }
         }
-    } else if (id >= ui::Zip)
-        s.zip = id - ui::Zip;
-    else if (id >= ui::Mod) {
+    } else if (id >= ui::Mod) {
         s.modStatus.clear();
         s.mod = id - ui::Mod;
     } else if (id >= ui::Map)
@@ -494,7 +473,6 @@ static void Click(int id) {
             case ui::TabHost:
             case ui::TabMods:
                 s.tab = id;
-                s.picking = false;
                 s.modStatus.clear();
                 if (id == ui::TabServers && GetTickCount64() - g_ui.refreshed > 5000) RefreshServers();
                 break;
@@ -544,20 +522,10 @@ static void Click(int id) {
                 save(L"Difficulty", std::to_wstring(s.difficulty));
                 break;
             case ui::ModAdd:
-                PickZips();
-                break;
-            case ui::ZipBack:
-                s.picking = false;
-                s.modStatus.clear();
-                break;
-            case ui::ZipInstall:
-                InstallChosen();
+                PickMod();
                 break;
             case ui::ModRemove:
                 if (mod) AskRemove(*mod);
-                break;
-            case ui::ModExport:
-                if (mod) ExportMod(*mod);
                 break;
             case ui::HostPublic:
                 s.isPublic = !s.isPublic;

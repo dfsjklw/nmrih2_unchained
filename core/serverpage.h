@@ -625,10 +625,7 @@ static bool Open(int id) {
     s.tab = id;
     servers::p.asked = id != ui::TabMods;
     s.status.clear();
-    if (id == ui::TabMods) {
-        s.picking = false;
-        s.modStatus.clear();
-    }
+    if (id == ui::TabMods) s.modStatus.clear();
     g_menuDirty = true;
     Ask(g.header, "SelectTabByID", N(id == ui::TabMods ? "UnchainedMods" : "UnchainedServers"));
     return true;
@@ -638,7 +635,7 @@ static bool Open(int id) {
 static void Drag() {
     auto& d = drag::g_now;
     if (!d.down && !d.up) return;
-    if (!Ready() || At<uint64_t>(g.header, off::TabsActive) != N("UnchainedMods") || g_ui.s.picking || g_session.on ||
+    if (!Ready() || At<uint64_t>(g.header, off::TabsActive) != N("UnchainedMods") || g_session.on ||
         servers::Asking()) {
         d = {};
         return;

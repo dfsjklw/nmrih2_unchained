@@ -134,7 +134,6 @@ struct Mod {
 
 static std::list<Mod> g_mods;  // list: native mods keep pointers to their entry
 #include "needs.h"
-#include "export.h"
 static std::list<Mod> g_base;  // the console and the scripts: always there, on no list the player sees
 
 static std::vector<std::reference_wrapper<Mod>> All() {

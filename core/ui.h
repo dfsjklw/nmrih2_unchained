@@ -30,16 +30,12 @@ enum Id {
     ModReset,
     ModAdd,
     ModRemove,
-    ModExport,
-    ZipInstall,
-    ZipBack,
     Yes,
     No,
     // followed by the place in a list
     Server = 1000,
     Map = 2000,
     Mod = 3000,
-    Zip = 4000,
     ModCheck = 5000
 };
 
@@ -56,9 +52,6 @@ struct State {
     bool asList = false;                                   // the maps, else as pictures
     bool viaSteam = true;                                  // listed and reached over Steam, else by address only
     int mod = 0;
-    bool picking = false;  // from the zips in Downloads
-    std::vector<std::wstring> zips;
-    int zip = -1;
     std::wstring modStatus;
     std::wstring address, password, hostName, hostPassword;
     std::wstring dialogTitle, dialogYes, dialogNo;

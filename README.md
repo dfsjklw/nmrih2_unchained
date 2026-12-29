@@ -71,7 +71,7 @@ The key left of 1 opens the console.
 - C++ extensions are also supported for anything scripts can't do
 - `.pak` files work too, for custom models, textures and sounds
 - You can toggle and configure mods in the **MODS** tab, and drag them to change their load order
-- To install a mod, drop its zip in Downloads and go to **MODS > ADD MOD**, or put its folder in `game\Unchained\mods`
+- To install a mod, go to **MODS > ADD MOD** and pick its zip, or put its folder in `game\Unchained\mods`
 - When you join a server, you'll be asked to sync mods and download any you're missing.
   (C++ and `.pak` mods can carry code we can't check, so you have to install those by hand)
 - Your other mods are turned off while you're on a server, unless the host ticks **Allow client mods**

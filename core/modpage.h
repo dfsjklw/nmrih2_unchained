@@ -43,7 +43,7 @@ struct Option {
 
 static struct {
     void *home = nullptr, *header = nullptr, *switcher = nullptr, *tree = nullptr, *player = nullptr, *root = nullptr,
-         *list = nullptr, *side = nullptr, *add = nullptr, *back = nullptr, *status = nullptr, *heading = nullptr,
+         *list = nullptr, *side = nullptr, *add = nullptr, *status = nullptr, *heading = nullptr,
          *panel = nullptr;
     bool failed = false, sure = false;
     std::vector<Row> rows, needs;  // needs: the mods that the chosen one requires
@@ -67,7 +67,7 @@ static constexpr float kScript[] = {0.05f, 0.58f, 0.37f}, kCore[] = {0.81f, 0.37
                        kBad[] = {0.7f, 0.03f, 0.02f}, kDim[] = {0.3f, 0.3f, 0.29f},
                        kAlarm[] = {1.f, 0.3f, 0.22f};  // teal, amber and red
 
-enum { Remove = -1, Visit = -2 };
+enum { Remove = -1, Visit = -2, Folder = -3 };
 
 // Calls a function of the game with plain values. The block holds the result at the given place.
 struct Block {
@@ -331,12 +331,6 @@ static void FillList() {
     g.rows.clear();
     g.tints.clear();
     std::erase_if(g.buttons, [](auto& b) { return b.second >= ui::Mod; });
-    if (s.picking) {
-        for (size_t i = 0; i < s.zips.size(); ++i)
-            Put(g.list, Line(nullptr, s.zips[i], L"", L"", ui::Zip + int(i), s.zip == int(i), nullptr), {0, 0, 12, 8});
-        if (s.zips.empty()) Put(g.list, Words(L"No mods in Downloads", "CSS_BodyText_C"), {8, 16, 0, 0});
-        return;
-    }
     int n = 0;
     for (auto& m : g_mods) {
         if (m.hidden) break;  // they come last
@@ -560,28 +554,14 @@ static void Title(void* to, const std::wstring& name, float room) {
 }
 
 static void FillSide() {
-    const auto& s = g_ui.s;
     Ask(g.side, "ClearChildren");
     g.options.clear();
     g.needs.clear();
     std::erase_if(g.buttons, [](auto& b) {
-        return b.second == ui::ModReset || b.second == Remove || b.second == Visit || b.second == ui::ModExport ||
-               b.second == ui::ZipInstall;
+        return b.second == ui::ModReset || b.second == Remove || b.second == Visit || b.second == Folder;
     });
     const float room = Room();
-    Show(g.panel, s.picking ? s.zip >= 0 && s.zip < int(s.zips.size()) : Chosen() != nullptr, OnlyChildren);
-    if (s.picking) {
-        if (s.zip < 0 || s.zip >= int(s.zips.size())) return;
-        Title(g.side, s.zips[size_t(s.zip)], room);
-        Put(g.side,
-            Words(addon::Native(g_ui.zips[size_t(s.zip)]) ? L"C++ mod: gets full access to your PC."
-                  : addon::Paks(g_ui.zips[size_t(s.zip)]) ? L"Pak mod: can carry code we can't check."
-                                                          : L"Only install mods you trust.",
-                  "CSS_BodyText_C", true),
-            {0, 20, 8, 24});
-        Put(g.side, Push(L"INSTALL", ui::ZipInstall), {0, 8, 8, 8}, Left);
-        return;
-    }
+    Show(g.panel, Chosen() != nullptr, OnlyChildren);
     Mod* m = Chosen();
     if (!m) return;
     {
@@ -669,7 +649,7 @@ static void FillSide() {
         Put(row, w, {0, 0, 16, 0});
     }
     if (!m->settings.empty() && !Fixed(*m)) Put(row, Push(L"RESET", ui::ModReset), {0, 0, 16, 0});
-    if (!addon::BuiltIn(m->id) && !m->removed && !m->locked) Put(row, Push(L"EXPORT", ui::ModExport), {0, 0, 16, 0});
+    if (!m->removed) Put(row, Push(L"OPEN FOLDER", Folder), {0, 0, 16, 0});
     if (!addon::BuiltIn(m->id) && !m->removed) Put(row, Push(g.sure ? L"CONFIRM" : L"REMOVE", Remove), {0, 0, 16, 0});
     Put(g.side, row, {0, 16, 0, 8}, Left);
 }
@@ -779,9 +759,7 @@ static bool Build(void* (*servers)()) {
     g.list = New("ScrollBox");
     Put(left, g.list, {}, Fill, VFill, 1);
     g.add = Push(L"ADD MOD", ui::ModAdd);
-    g.back = Push(L"BACK", ui::ZipBack);
     Put(below, g.add, {8, 8, 8, 8});
-    Put(below, g.back, {8, 8, 8, 8});
     g.status = Words(L"", "CSS_BodyText_C");
     Put(below, g.status, {16, 0, 0, 0}, Left, Middle, 1);
     Put(left, below);
@@ -858,9 +836,13 @@ static void TickMods() {
             continue;
         }
         g.sure = false;
+        if (id == Folder) {
+            if (Mod* m = Chosen())
+                ShellExecuteW(nullptr, L"explore", (m->dir + L"\\").c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            continue;
+        }
         Click(id);
-        if (id == ui::ZipInstall) Click(ui::Yes);
-    }  // our page has already asked
+    }
     for (auto* list : {&g.rows, &g.needs})
         for (auto& r : *list) {
             const auto m = std::find_if(g_mods.begin(), g_mods.end(), [&](auto& x) { return x.id == r.id; });
@@ -870,7 +852,7 @@ static void TickMods() {
             if (now_on != m->enabled) Ask(r.check, "SetChecked", m->enabled);
             r.on = m->enabled;
         }
-    if (Mod* m = s.picking ? nullptr : Chosen())
+    if (Mod* m = Chosen())
         for (size_t i = 0; i < g.options.size() && i < m->settings.size(); ++i) {
             auto& o = g.options[i];
             auto& t = m->settings[i];
@@ -905,19 +887,14 @@ static void TickMods() {
                 o.shown = o.isBool ? t.value : Ask(o.w, "GetValue").get<double>(0);
             }
         }
-    std::wstring key = s.picking ? L"zips" : L"mods";
-    if (s.picking)
-        for (auto& z : s.zips) key += L"|" + z;
-    else
-        for (auto& m : g_mods)
-            key += L"|" + m.id + m.version + m.error + needs::Lacks(m) + (m.locked ? L"*" : L"") +
-                   (m.allowed ? L"+" : L"");
+    std::wstring key = L"mods";
+    for (auto& m : g_mods)
+        key += L"|" + m.id + m.version + m.error + needs::Lacks(m) + (m.locked ? L"*" : L"") + (m.allowed ? L"+" : L"");
     const bool refill = key != g.listKey;
     if (refill) {
         g.listKey = key;
         FillList();
-        Show(g.add, !s.picking && !g_session.on);
-        Show(g.back, s.picking);
+        Show(g.add, !g_session.on);
     }
     bool lights = refill;
     int on = 0;
@@ -931,28 +908,23 @@ static void TickMods() {
     }
     if (lights)
         Say(g.heading, "SetDividerText",
-            s.picking ? std::wstring(L"DOWNLOADS")
-                      : L"MODS  " + std::to_wstring(on) + L"/" + std::to_wstring(g.rows.size()));
+            L"MODS  " + std::to_wstring(on) + L"/" + std::to_wstring(g.rows.size()));
     if (!refill)
         for (auto& [w, id] : g.buttons)
-            if (id >= ui::Mod) {
-                const bool chosen = s.picking ? id == ui::Zip + s.zip : id == ui::Mod + s.mod;
-                Mark(w, chosen);
-            }
+            if (id >= ui::Mod) Mark(w, id == ui::Mod + s.mod);
     Mod* m = Chosen();
-    key = s.picking ? L"zip" + std::to_wstring(s.zip)
-          : m       ? std::to_wstring(int(Room())) + m->id + m->version + m->about + needs::Lacks(*m) +
-                    [&] {
-                        std::wstring t;
-                        for (auto& n : m->needs)
-                            if (Mod* x = needs::Find(n.id)) t += x->error + needs::Lacks(*x);
-                        for (auto& n : m->conflicts)
-                            if (Mod* x = needs::Find(n.id); x && x->enabled) t += L"^" + n.id;
-                        return t;
-                    }() +
-                    (m->allowed ? L"+" : L"") + m->error + (m->locked ? L"*" : L"") + (m->removed ? L"-" : L"") +
-                    (g.sure ? L"!" : L"")
-              : L"";
+    key = m ? std::to_wstring(int(Room())) + m->id + m->version + m->about + needs::Lacks(*m) +
+          [&] {
+              std::wstring t;
+              for (auto& n : m->needs)
+                  if (Mod* x = needs::Find(n.id)) t += x->error + needs::Lacks(*x);
+              for (auto& n : m->conflicts)
+                  if (Mod* x = needs::Find(n.id); x && x->enabled) t += L"^" + n.id;
+              return t;
+          }() +
+          (m->allowed ? L"+" : L"") + m->error + (m->locked ? L"*" : L"") + (m->removed ? L"-" : L"") +
+          (g.sure ? L"!" : L"")
+          : L"";
     if (refill || key != g.sideKey) {
         g.sideKey = key;
         FillSide();

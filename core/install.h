@@ -1,4 +1,4 @@
-// Installs and removes mods from the in-game screen: those the player picks from Downloads. What servers send (share.h)
+// Installs and removes mods from the in-game screen: those the player picks. What servers send (share.h)
 // stays separate and consists of scripts and assets. Only the player installs a native mod.
 #pragma once
 #include <filesystem>
@@ -8,11 +8,11 @@
 #pragma comment(lib, "bcrypt.lib")
 #include <shellapi.h>
 #include <shlobj.h>
+#include <wrl/client.h>
 #pragma comment(lib, "shell32.lib")
 
 namespace addon {
 namespace fs = std::filesystem;
-static std::wstring g_downloads;
 
 static bool BuiltIn(const std::wstring& id) { return id == L"progression"; }
 
@@ -120,26 +120,37 @@ static bool Paks(const fs::path& zip) {
     return p;
 }
 
-static std::vector<fs::path> Find() {
-    if (g_downloads.empty()) {
-        PWSTR p = nullptr;
-        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &p))) g_downloads = p;
-        CoTaskMemFree(p);
-    }
-    std::vector<std::pair<fs::file_time_type, fs::path>> all;
-    std::error_code e;
-    for (fs::directory_iterator i(g_downloads, e), end; !e && i != end; i.increment(e))
-        if (!_wcsicmp(i->path().extension().c_str(), L".zip")) {
-            std::error_code x;
-            all.push_back({i->last_write_time(x), i->path()});
+// windows' own file window. needs a thread to itself, comes back empty if they change their mind
+static fs::path Browse(HWND over) {
+    using Microsoft::WRL::ComPtr;
+    fs::path r;
+    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) return r;
+    {
+        ComPtr<IFileOpenDialog> d;
+        ComPtr<IShellItem> at;
+        FILEOPENDIALOGOPTIONS o = 0;
+        const COMDLG_FILTERSPEC zips{L"Mods (*.zip)", L"*.zip"};
+        static const GUID ours{0x6f0d5a52, 0x3c1e, 0x4b7a, {0x9d, 0x21, 0x5e, 0x88, 0x0c, 0x47, 0xb3, 0x16}};
+        if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) {
+            d->SetClientGuid(ours);  // so windows remembers the last folder
+            d->SetFileTypes(1, &zips);
+            d->SetTitle(L"Add mod");
+            d->GetOptions(&o);
+            d->SetOptions(o | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_NOCHANGEDIR);
+            if (SUCCEEDED(SHGetKnownFolderItem(FOLDERID_Downloads, KF_FLAG_DEFAULT, nullptr, IID_PPV_ARGS(&at))))
+                d->SetDefaultFolder(at.Get());
+            PWSTR p = nullptr;
+            if (SUCCEEDED(d->Show(over)) && SUCCEEDED(d->GetResult(&at)) &&
+                SUCCEEDED(at->GetDisplayName(SIGDN_FILESYSPATH, &p)))
+                r = p;
+            CoTaskMemFree(p);
         }
-    std::sort(all.rbegin(), all.rend());
-    if (all.size() > 60) all.resize(60);
-    std::vector<fs::path> r;
-    for (auto& a : all)
-        if (Inspect(a.second).empty()) r.push_back(a.second);
+    }
+    CoUninitialize();
     return r;
 }
+
+static fs::path (*g_browse)(HWND) = Browse;
 
 static uint64_t Bytes(const fs::path& dir) {
     uint64_t n = 0;

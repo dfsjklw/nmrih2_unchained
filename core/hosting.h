@@ -530,7 +530,6 @@ static struct {
     int job = 0;
     std::vector<Known> known;
     ULONGLONG refreshed = 0;
-    std::vector<addon::fs::path> zips;
     std::function<void()> yes;
     std::shared_ptr<share::Progress> down;
 } g_ui;
