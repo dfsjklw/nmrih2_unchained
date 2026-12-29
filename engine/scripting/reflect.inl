@@ -10,7 +10,7 @@ static bool Hosting() { return g_host; }
 static constexpr uint64_t kParm = 0x80, kOut = 0x100, kReturn = 0x400, kConst = 0x2,
                           kRef = 0x8000000;  // FProperty flags
 static constexpr uint32_t kStatic = 0x2000, kServer = 0x200000, kCallable = 0x4000000, kEvent = 0x8000000,
-                          kPure = 0x10000000;  // UFunction flags
+                          kPure = 0x10000000, kToClient = 0x1000040;  // UFunction flags
 
 static uint64_t NameOf(void* o) { return At<uint64_t>(o, off::ObjectName); }
 
@@ -58,7 +58,8 @@ static bool ClosedClass(uint64_t cls) {
                                      "usersettings", "localplayer",
                                      "gameinstance", "webbrowser",
                                      "filemedia",    "scenecapture",
-                                     "replay",       "blueprintfunctionlibrary"});
+                                     "replay",       "debugger",
+                                     "blueprintfunctionlibrary"});
     return i->second;
 }
 
@@ -75,7 +76,7 @@ static bool ClosedMember(uint64_t name) {
                  "voice",       "speak",       "mute",        "blockplayer",  "uniqueid",   "uniquenet", "netid",
                  "steam",       "address",     "password",    "token",        "email",      "crash",     "report",
                  "screenshot",  "mainmenu",    "switchlevel", "restartlevel", "changename", "setname",   "debug",
-                 "experience",  "leveldata",   "challenge",   "reward",       "moderat",    "backfill",  "reconnect",
+                 "experience",  "leveldata",   "challenge",   "award",        "moderat",    "backfill",  "reconnect",
                  "servertitle", "bandwidth",   "latent"});
     return i->second;
 }
@@ -1022,6 +1023,11 @@ static bool Cosmetic(void* o, const std::string& fn) {
     return looks.count(fn) != 0;
 }
 
+static bool ToOwner(void* cls, uint32_t flags) {  // server telling the owner's game about one of their parts
+    return Hosting() && (flags & kToClient) == kToClient &&
+           (ChildOf(cls, N("ActorComponent")) || ChildOf(cls, N("KNetworkedObject")));
+}
+
 static bool Pure(void* f) {
     const uint32_t flags = At<uint32_t>(f, 0xb0);
     const std::string& n = Known(NameOf(f));
@@ -1212,6 +1218,20 @@ static void hkAny(void* o, void* f, void* params) {
     const auto i = g_before.find(*static_cast<void**>(o));
     void* const before = i == g_before.end() ? nullptr : i->second;  // a script can add hooks meanwhile
     if (!Tapped(o, f, params) && before) reinterpret_cast<void (*)(void*, void*, void*)>(before)(o, f, params);
+}
+
+static void Nothing(void*, void*, void*) {}
+
+static void Refuse() {  // dev leftovers a server could poke on your pc. one opens files
+    static const std::pair<const char*, const char*> all[]{{"KMovementDebugger", "ClientLoadFromFile"},
+                                                           {"KMovementDebugger", "ClientSendFrame"},
+                                                           {"KPropertyDebugger", "ClientReturnSelectedClass"}};
+    for (auto& [cls, fn] : all) {
+        const uint64_t n = Name(fn);
+        void* c = ClassBy(cls);
+        for (void* x = c ? At<void*>(c, off::StructChildren) : nullptr; x; x = At<void*>(x, 0x28))
+            if (NameOf(x) == n) At<void*>(x, off::FunctionCode) = reinterpret_cast<void*>(&Nothing);
+    }
 }
 
 static Value Listen(int side, const std::string& cls, const std::string& fn) {
@@ -1554,7 +1574,8 @@ static Value Ask(int side, const std::string& op, int id, const std::string& nam
         void* f = Function(o, name.c_str());
         if (!f || ClosedMember(NameOf(f))) return Bad(Known(NameOf(cls)) + " has no function " + name);
         const uint32_t flags = At<uint32_t>(f, 0xb0);
-        if (flags & kStatic || (!(flags & (kCallable | kEvent | 0x200)) && !(Hosting() && name.starts_with("OnRep_"))))
+        if (flags & kStatic || (!(flags & (kCallable | kEvent | 0x200)) && !ToOwner(cls, flags) &&
+                                !(Hosting() && name.starts_with("OnRep_"))))
             return Bad(name + " cannot be called");
         const bool pure = Pure(f);
         if (!pure && !Living(o)) return Bad(Known(NameOf(cls)) + " is shared by the whole game and can only be read");

@@ -474,6 +474,7 @@ bool Event(int event, intptr_t arg) {
     if (!g_on) return false;
     switch (event) {
         case UC_LEVEL:
+            reflect::Refuse();
             DropMenu();
             reflect::DropHeld();
             g_engine.Unload();
