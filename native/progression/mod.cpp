@@ -1,6 +1,7 @@
 #include <atomic>
 #include <string_view>
 
+#include "raw.h"
 #include "save.h"
 #include "tally.h"
 #include "../../sdk/unchained.h"
@@ -198,7 +199,7 @@ static void Show() {
     void* const p = g_state;
     if (!p || !g_tally.Counts()) return;
     const xp::Match m = Expected();
-    const xp::Gain g = xp::Worth(m);
+    const xp::Gain g = xp::Worth(m, g_save.rates);
     Earned(p, off::PlayerMatchXp, "OnRep_AwardedMatchXP", m.character);
     Earned(p, off::PlayerAccountXp, "OnRep_AwardedAccountXP", g.account);
     At<int>(p, off::PlayerCharacterXp) = g.character;
@@ -214,7 +215,7 @@ static EndFn oEnd;
 
 static void hkEnd(void* controller, void* data) {
     if (g_on && data && g_tally.Counts()) {
-        const xp::Gain g = xp::Worth(Expected());
+        const xp::Gain g = xp::Worth(Expected(), g_save.rates);
         At<int>(data, off::EndCharacterXp) = g.character;
         At<int>(data, off::EndCredits) = g.credits;
     }
@@ -238,6 +239,18 @@ static void Give(const xp::Match& m) {
 
 static std::atomic<bool> g_due;  // earned something that isn't in the save yet
 
+static void Settings() {
+    const auto get = [](const char* key, double normal) { return float(g_api->setting(g_self, key, normal)); };
+    g_save.rates = {get("XP", 1), get("Credits", 1), get("KeptXP", 0) / 100};
+    std::filesystem::path file;
+    if (g_api->setting(g_self, "CustomXP", 0)) {
+        file = std::filesystem::path(g_api->folder(g_self)) / "xp.ini";
+        std::error_code e;
+        if (!std::filesystem::exists(file, e)) raw::Write(file);
+    }
+    raw::Read(file, g_save.rates);
+}
+
 static void Look() {
     const ULONGLONG now = GetTickCount64();
     void* const world = World();
@@ -248,6 +261,7 @@ static void Look() {
         for (Ref* r : {&g_state, &g_quests, &g_level}) *r = nullptr;
         g_look = now + 3000;
         g_map = MapNow(world);
+        Settings();
         g_cap = g_save.SupplyCap(g_map);
     }
     tally::Seen s;
@@ -296,6 +310,7 @@ static const char* Answer(const char* call, const char* question) {
 bool Load(const UnchainedApi* api, void* self) {
     g_api = api;
     g_self = self;
+    Settings();
     const auto root = std::filesystem::path(api->folder(self)).parent_path().parent_path();
     g_save.folder = root / "progress";
     g_save.log = [](const std::string& s) { g_api->log(g_self, s.c_str()); };
@@ -318,6 +333,7 @@ bool Load(const UnchainedApi* api, void* self) {
 
 bool Event(int event, intptr_t) {
     if (!g_on) return false;
+    if (event == UC_SETTINGS) Settings();
     if (event == UC_TICK) Look();
     if (event == UC_CLOSE) {
         xp::Match m;

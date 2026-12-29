@@ -1,3 +1,4 @@
+#include "../native/progression/raw.h"
 #include "../native/progression/save.h"
 #include "../native/progression/tally.h"
 #include <array>
@@ -94,6 +95,69 @@ int main(int, char** argv) {
         Check(!Worth(m).credits, "leaving: no credits either");
         m.early = m.extracted = m.over = true;
         Check(!Worth(m).character && !Worth(m).credits && Worth(m).account == 17600, "early: only account");
+        m = run("MD_PowerPlant", plant, 1);
+        m.supplies = m.supplyCap = 100;
+        const Gain one = Worth(m), three = Worth(m, {3, 2, 0.5f});
+        Check(three.character == one.character * 3 && three.account == one.account * 3 &&
+                  three.credits == one.credits * 2,
+              "settings: xp and credits go up separately");
+        Check(Worth(m, {0, -5, 9}).character == one.character && Worth(m, {99, 1, 0}).account == one.account * 10,
+              "settings: 1 to 10");
+        m.extracted = false;
+        const Gain dead = Worth(m, {1, 1, 0.5f}), both = Worth(m, {3, 1, 0.5f});
+        Check(one.character && std::abs(dead.character * 2 - one.character) <= 2 &&
+                  both.character == dead.character * 3 && !Worth(m, {3, 2, 0}).character,
+              "settings: a part of the xp on death");
+        m.over = false;
+        Check(Worth(m, {1, 5, 1}).character == one.character && !Worth(m, {1, 5, 1}).credits,
+              "settings: leaving keeps it too, without credits");
+        m.early = m.extracted = m.over = true;
+        Check(Worth(m, {1, 5, 0.5f}).character == dead.character && !Worth(m, {1, 5, 0.5f}).credits,
+              "settings: the early way out counts as not extracting");
+        {
+            const auto file = std::filesystem::absolute("build/raw-test.ini");
+            std::error_code e;
+            std::filesystem::remove(file, e);
+            const std::set<std::string> all{"QG_Hospital_Wings", "QG_Morgue_Randomized"};
+            const auto original = rewards::g_worth;
+            xp::Rates v;
+            Check(raw::Write(file), "raw: writes the file");
+            raw::Read(file, v);
+            const xp::Rates o;
+            Check(rewards::g_worth == original && v.responder == o.responder && !memcmp(v.character, o.character, 20) &&
+                      !memcmp(v.account, o.account, 20) && !memcmp(v.credit, o.credit, 20),
+                  "raw: a fresh file changes nothing");
+            const std::string at = file.string();
+            const auto set = [&](const char* s, const char* k, const char* x) {
+                WritePrivateProfileStringA(s, k, x, at.c_str());
+            };
+            set("Hospital", "QG_Hospital_Wings", "1234");
+            set("Hospital", "Q_Hospital_Extract", "50");
+            set("Hospital", "Q_Hospital_Extract_Fastrope", nullptr);
+            set("AccountXP", "Hell", "7.5");
+            set("Credits", "Normal", "what");
+            set("Survival", "Q_Survival_Wave_01", "-9");
+            raw::Read(file, v);
+            Check(rewards::Worth("MD_Hospital", all, false) == 2034 && v.account[4] == 7.5f, "raw: edits count");
+            Check(rewards::Worth("MD_Hospital", {"QG_Hospital_Wings", "Q_Hospital_Extract"}, true) == 1284,
+                  "raw: extraction too");
+            Check(rewards::Worth("MD_Hospital", {"QG_Hospital_Wings"}, true) == 1434 && v.credit[1] == 1 &&
+                      !rewards::Worth("MD_Mall", {"Q_Survival_Wave_01"}, false),
+                  "raw: missing and broken lines keep the original, nothing below 0");
+            set("Hospital", "QG_Hospital_Wings", "99999999");
+            raw::Read(file, v);
+            Match h;
+            h.difficulty = 4;
+            h.extracted = true;
+            h.character = h.account = INT_MAX;
+            v.responder = v.character[4] = v.account[4] = raw::kMostTimes;
+            v.xp = 10;
+            Check(rewards::Worth("MD_Hospital", {"QG_Hospital_Wings"}, false) == 20000 && Worth(h, v).character > 0 &&
+                      Worth(h, v).account > 0,
+                  "raw: silly numbers stay in range");
+            raw::Read({}, v);
+            Check(rewards::g_worth == original && v.account[4] == 2.5f && v.most == xp::kMostMatch, "raw: off again");
+        }
         Match f;
         f.difficulty = 99;
         f.character = f.account = f.supplies = f.critical = f.supplyCap = f.criticalCap = INT_MAX;

@@ -7,7 +7,7 @@
 #include <xmmintrin.h>
 
 namespace xp {
-constexpr int kMostMatch = 20000, kMostCap = 650, kMostCritical = 8 * 300;  // above everything the game's maps have
+constexpr int kMostMatch = 20000, kMostRaw = 100000, kMostCap = 650, kMostCritical = 8 * 300;  // above everything the game's maps have
 
 struct Match {
     int difficulty = 1;              // 0 Beginner 1 Normal 2 Hard 3 Nightmare 4 Hell
@@ -23,25 +23,30 @@ struct Gain {
     int character = 0, account = 0, credits = 0;
 };
 
+// what the player picked. as it is here, it's the original
+struct Rates {
+    float xp = 1, credits = 1, kept = 0;  // kept: of the responder's xp without extracting
+    float responder = 2.5f;               // since 1.2.5.1. supplies are credits only
+    float character[5] = {1, 1.25f, 2, 3, 4}, account[5] = {1, 1, 1.5f, 2, 2.5f}, credit[5] = {0.8f, 1, 1.5f, 2, 2.5f};
+    int most = kMostMatch;
+};
+
 // the game rounds down after every step, this way
 inline int Floor(float x) { return _mm_cvt_ss2si(_mm_set_ss(x + x - 0.5f)) >> 1; }
 
-inline Gain Worth(const Match& m) {
-    static constexpr float kCharacter[] = {1, 1.25f, 2, 3, 4}, kAccount[] = {1, 1, 1.5f, 2, 2.5f},
-                           kCredits[] = {0.8f, 1, 1.5f, 2, 2.5f};
-    constexpr float kMatchToCharacter = 2.5f;  // since 1.2.5.1. supplies are credits only
+inline Gain Worth(const Match& m, const Rates& r = {}) {
     const int d = std::clamp(m.difficulty, 0, 4);
     const auto some = [](int v, int most) { return float(std::clamp(v, 0, most)); };
     Gain g;
-    g.account = Floor(some(m.account, kMostMatch) * kAccount[d]);
-    if (m.early) return g;
-    if (m.extracted)
-        g.character = Floor(float(Floor(some(m.character, kMostMatch) * kMatchToCharacter)) * kCharacter[d]);
-    if (m.extracted || m.over)
+    g.account = Floor(some(m.account, r.most) * r.account[d]);
+    g.character = Floor(float(Floor(some(m.character, r.most) * r.responder)) * r.character[d]);
+    if (!m.extracted || m.early) g.character = Floor(float(g.character) * std::clamp(r.kept, 0.0f, 1.0f));
+    if (!m.early && (m.extracted || m.over))
         g.credits = Floor((some(m.supplies, std::clamp(m.supplyCap, 0, kMostCap)) +
                            some(m.critical, std::clamp(m.criticalCap, 0, kMostCritical))) *
-                          kCredits[d]);
-    return g;
+                          r.credit[d]);
+    const auto times = [](int v, float by) { return Floor(float(v) * std::clamp(by, 1.0f, 10.0f)); };
+    return {times(g.character, r.xp), times(g.account, r.xp), times(g.credits, r.credits)};
 }
 
 struct Level {

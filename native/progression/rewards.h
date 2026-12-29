@@ -4,6 +4,7 @@
 // so they pay nothing
 #pragma once
 #include <algorithm>
+#include <array>
 #include <set>
 #include <string>
 #include <string_view>
@@ -116,6 +117,13 @@ inline constexpr Reward kRewards[] = {
     {"", "QG_Extraction", 400, Extraction},
 };
 
+// what they pay now, see raw.h
+inline auto g_worth = [] {
+    std::array<int, std::size(kRewards)> w{};
+    for (size_t i = 0; i < w.size(); ++i) w[i] = kRewards[i].worth;
+    return w;
+}();
+
 // credits for each critical supply. the map's cap doesn't apply
 constexpr int kCritical = 300;
 
@@ -144,17 +152,22 @@ inline int Worth(std::string_view map, const std::set<std::string>& done, bool e
     int sum = 0, ending = 0, extraction = 0;
     for (auto& q : done)
         if (const Reward* r = Find(map, q)) {
+            const int pays = g_worth[size_t(r - kRewards)];
             if (r->kind == Ending)
-                ending = std::max(ending, r->worth);
+                ending = std::max(ending, pays);
             else if (r->kind == Extraction)
-                extraction = std::max(extraction, r->worth);
+                extraction = std::max(extraction, pays);
             else
-                sum += r->worth;
+                sum += pays;
         }
     if (extracted && sum + ending && !extraction) {
         const bool second =
             std::any_of(done.begin(), done.end(), [](auto& q) { return q.starts_with("QG_Pottsville_S2_"); });
-        extraction = IsSurvival(map) ? 400 : second ? 300 : 200;
+        for (auto& r : kRewards)
+            if (r.kind == Extraction && r.map == (IsSurvival(map) ? "" : map) &&
+                (second || !r.quest.starts_with("QG_Pottsville_S2_")))
+                extraction = second ? g_worth[size_t(&r - kRewards)]
+                                    : std::max(extraction, g_worth[size_t(&r - kRewards)]);
     }
     return sum + ending + extraction;
 }

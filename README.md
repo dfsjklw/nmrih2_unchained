@@ -35,7 +35,8 @@ The key left of 1 opens the console.
 ![Character screen](docs/images/character.jpg)
 
 - Responders get access to all skills and non-DLC gear by default, and you can reroll without needing credits.
-  If you'd rather earn all that like in the official game, turn on the **Progression** mod
+  If you'd rather earn all that like in the official game, turn on the **Progression** mod.
+  Its settings can speed up XP and credits, and **Custom XP file** lets you edit every number in `xp.ini`
 - Responders no longer die permanently
 - Your progress lives in a local save file that's synced to Steam Cloud, so it doesn't depend on Torn Banner's servers
 - The save is `game\Unchained\progress\save.json`. To keep it off Steam Cloud, add this to `game\Unchained\unchained.ini`:

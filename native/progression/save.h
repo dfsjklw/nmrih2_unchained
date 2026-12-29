@@ -9,10 +9,12 @@ class Save : public Backend {
 public:
     Save() { file = "progression.json"; }
 
+    xp::Rates rates;
+
     xp::Gain Apply(const xp::Match& m) {
         std::lock_guard l(lock_);
         if (!open_) return {};
-        xp::Gain g = xp::Worth(m);
+        xp::Gain g = xp::Worth(m, rates);
         if (Value* c = Char(Active())) {
             Value& s = (*c)["stats"];
             Level(s, g.character, Curve("characterLevels"));
