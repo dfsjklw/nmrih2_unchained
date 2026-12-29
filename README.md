@@ -5,8 +5,8 @@
 An unofficial launcher for No More Room in Hell 2 that:
 
 - Removes all live service progression (no XP, no levels, no unlocks)
-- Adds a framework for client-side and server-side modding via Luau scripts and C++ extensions
-- Adds the ability to host and join community servers
+- Lets you mod the client and the server with Luau scripts and C++ extensions
+- Lets you host and join community servers
 
 Unchained runs without Easy Anti-Cheat and stays off the official servers.
 No game files are changed so you can still launch the Steam version cleanly.
@@ -35,7 +35,7 @@ The key left of 1 opens the console.
 ![Character screen](docs/images/character.jpg)
 
 - Responders get access to all skills and non-DLC gear by default, and you can reroll without needing credits.
-  If you'd rather build your responders organically and mimic the official economy, you can enable the **Progression** mod
+  If you'd rather earn all that like in the official game, turn on the **Progression** mod
 - Responders no longer die permanently
 - Your progress lives in a local save file that's synced to Steam Cloud, so it doesn't depend on Torn Banner's servers
 - The save is `game\Unchained\progress\save.json`. To keep it off Steam Cloud, add this to `game\Unchained\unchained.ini`:
@@ -51,10 +51,10 @@ The key left of 1 opens the console.
 
 ![Hosting a server](docs/images/host.jpg)
 
-- Matchmaking has been replaced with player-hosted servers that can be found by other Unchained users
+- There's no matchmaking. Players host their own servers and other Unchained users can find them
 - To host a public server, untick **PLAY SOLO** on the HOME screen and press **DEPLOY**, or go to **SERVERS > HOST**
 - To join someone else's server, go to **SERVERS**, select an entry, and press **JOIN**
-- Connections go through Steam, so there's no need to port forward and your IP stays hidden.
+- Connections go through Steam, so you don't have to forward ports and your IP stays hidden.
   If you untick **Use Steam networking**, players outside your network need your address, and you need to forward port 7777 (TCP and UDP)
 - To run a server without a player, use `"NMRiH2 Unchained.exe" --server`. It still needs Steam signed in to an account that owns the game.
   The settings are in [docs\servers.md](docs/servers.md)
@@ -67,8 +67,8 @@ The key left of 1 opens the console.
 
 ![A made up mod, with everything a mod page can show](docs/images/mods.jpg)
 
-- Added support for client and server modding via Luau
-- C++ extensions are also supported for anything scripts can't do
+- You can write client and server mods in Luau
+- For anything scripts can't do, there are C++ extensions
 - `.pak` files work too, for custom models, textures and sounds
 - You can toggle and configure mods in the **MODS** tab, and drag them to change their load order
 - To install a mod, go to **MODS > ADD MOD** and pick its zip, or put its folder in `game\Unchained\mods`
@@ -101,6 +101,7 @@ Each of these has its own page with a download and instructions. They also work 
 - [KZ](https://github.com/dysphie/nmr2u_kz): a timer, checkpoints and teleports for KZ maps
 - [Hatsune Miku Responder](https://github.com/dysphie/nmr2u_hatsune-miku): replaces your responder with Hatsune Miku. Only you can see her
 - [All Runners](https://github.com/dysphie/nmr2u_all-runners) (C++): turns every shambler into a runner
+- [Zombie Children](https://github.com/dysphie/nmr2u_zombie-children) (C++): puts the zombie kids back in. Still a WIP
 - [Source Maps](https://github.com/dysphie/nmr2u_source-maps) (C++): loads maps from NMRiH 1 and other Source games
 
 
@@ -151,7 +152,7 @@ Delete the Unchained folder.
 
 ## License
 
-Do whatever you want as long as you don't make money from it. The full version is in [LICENSE.md](LICENSE.md).
+Do whatever you want with it as long as you don't make money from it. The full version is in [LICENSE.md](LICENSE.md).
 
 
 ## Disclaimer

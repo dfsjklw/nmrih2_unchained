@@ -28,3 +28,6 @@
 [submodule "plugins/stow-flashlight"]
 	path = plugins/stow-flashlight
 	url = ../nmr2u_stow-flashlight.git
+[submodule "plugins/zombie-children"]
+	path = plugins/zombie-children
+	url = ../nmr2u_zombie-children.git
