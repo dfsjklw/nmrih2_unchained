@@ -351,6 +351,24 @@ static void Entities() {
         crates();
         Check(seen == 1, "passing a track makes them");
     }
+    for (auto [tool, job] : {std::pair{"tool_welder", "|Weld"}, {"tool_extinguisher", "|Extinguish"}, {"me_abrasivesaw", "|Cut"}}) {
+        Toy t;
+        const int at = t.Add({{"classname", "trigger_progress_weapon"},
+                              {"valid_weapon1", tool},
+                              {"use_length", "2"},
+                              {"ontrigger", "gate,kill,,0,-1"}},
+                             {40, 0, 64}, {8, 8, 8});
+        const int gate = t.Add({{"classname", "func_brush"}, {"targetname", "gate"}}, {500, 0, 0}, {8, 8, 8});
+        t.p.look = {1, 0, 0};
+        t.Go(0.2);
+        Check(t.g->Prompt() == std::string("|H0") + job, "says what holding E does");
+        t.p.use = t.p.useHeld = true;
+        t.Go(1);
+        const std::string half = t.g->Prompt();
+        Check(half > "|H40" && half < "|H60", "and how far along it is");
+        t.Go(1.3);
+        Check(!t.g->st[gate].alive && at >= 0, "empty hands do the job of a tool");
+    }
     {
         Toy t;
         t.p.feet = far1;
