@@ -198,7 +198,7 @@ GetScreenSize() -> Vector
 # Menus and votes
 ShowMenu(title, items, fn) :: Shows a menu to the player at this computer. fn(choice) gets 1, 2 and so on, or nil when they close it.
 CloseMenu()
-ShowGrid(groups, fn) :: Shows squares with items to click on. fn(group, index) gets the click, and fn(nil) runs when they close it. Call ShowGrid again to change the content.
+ShowGrid(groups, fn) :: Shows squares with items. fn(group, index) runs when the player holds the mouse on one, and fn(nil) runs when they close it. Call ShowGrid again to change the content.
 	player:ShowGrid({
 	    { title = "Shop", items = { { item = "Rifle_MC15", text = "MC15 $200" } }, slots = 12 },
 	    { title = "Inventory", items = player:GetItems() },

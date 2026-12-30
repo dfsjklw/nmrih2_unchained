@@ -239,7 +239,7 @@ AddCommand("bad", function(p) p:Hurt(1e30) end))");
                 if (x[0] == '#') {
                     if (!g++) title = x;
                 } else
-                    (g == 1 ? lines : mine).push_back(x);
+                    (g < 4 ? lines : mine).push_back(x);
         };
         e.host.text = [&](int id, const std::string& what) {
             if (what.starts_with("named ")) return what.substr(6);
@@ -329,7 +329,7 @@ AddCommand("bad", function(p) p:Hurt(1e30) end))");
         e.Fire("player_spawn", 2);
         run(1.5);
         Check(things.size() == 1 && things[1].name == "Gear_PowerCable", "backpack: one on the map");
-        Check(e.Item("item_use", 1, 1, "OpenHeld") && title == "#12 Backpack 0/12" && lines.empty(),
+        Check(e.Item("item_use", 1, 1, "OpenHeld") && title == "#8 Weapons" && lines.empty(),
               "backpack: using it opens it");
         const int far = toss(1, "Melee_Crowbar", 900), bat = toss(1, "Melee_BaseballBat", 130);
         run(3);
@@ -341,7 +341,7 @@ AddCommand("bad", function(p) p:Hurt(1e30) end))");
         Check(things[pills].hidden, "backpack: takes what is dropped while looking at it");
         Check(!e.Item("item_use", 1, far), "backpack: other things are picked up as always");
         e.Item("item_use", 1, 1, "OpenHeld");
-        Check(title == "#12 Backpack 2/12" && lines == std::vector<std::string>({"Melee_BaseballBat", "Med_Pills"}),
+        Check(title == "#8 Weapons" && lines == std::vector<std::string>({"Melee_BaseballBat", "Med_Pills"}),
               "backpack: shows what is inside");
         Check(wear(1, 1) && things[1].gone && bag[1].size() == 1 && props == 1 && things[bat].hidden,
               "backpack: put on, with everything inside");
@@ -349,15 +349,15 @@ AddCommand("bad", function(p) p:Hurt(1e30) end))");
         e.Fire("item_select", 1, "Melee_Crowbar");
         title.clear();
         e.Fire("item_select", 1, "Gear_PowerCable");
-        Check(title == "#12 Backpack 2/12", "backpack: opens from the wheel");
-        pick(1);
+        Check(title == "#8 Weapons", "backpack: opens from the wheel");
+        pick(1000);
         Check(things[pills].gone && bag[1].back() == "Med_Pills" && lines.size() == 1 &&
                   mine == std::vector<std::string>({"Med_Pills"}),
               "backpack: something out of it");
-        pick(1000);
+        pick(3000);
         Check(lines.size() == 2 && lines[1] == "Med_Pills" && mine.empty() && things[next - 1].hidden,
               "backpack: and back in, while worn");
-        pick(1);
+        pick(1000);
         {
             auto& b1 = bag[1];
             b1.erase(std::find(b1.begin(), b1.end(), "Gear_PowerCable"));
@@ -375,7 +375,7 @@ AddCommand("bad", function(p) p:Hurt(1e30) end))");
         e.Item("item_use", 2, down, "OpenHeld");
         run(0.5);
         const size_t g = mailed.find("[\"grid\",");
-        Check(g != mailed.npos && mailed.find("Backpack 1/12") != mailed.npos &&
+        Check(g != mailed.npos && mailed.find("Weapons") != mailed.npos &&
                   mailed.find("Melee_BaseballBat") != mailed.npos,
               "backpack: a guest gets the squares too");
         const std::string to = g == mailed.npos ? "" : mailed.substr(g, mailed.find(",[", g) - g);

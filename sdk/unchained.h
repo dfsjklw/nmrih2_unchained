@@ -28,7 +28,7 @@ enum UnchainedEvent {
                 // it.
     UC_MODS,    // the player switched any mod on or off
     UC_SYNCED,  // arg = 1: we are on somebody else's server that uses this mod (Side=both in mod.ini); 0: no longer
-    UC_GRID,    // arg = group * 1000 + cell the player clicked in your grid, or -1 when they closed it
+    UC_GRID,    // arg = group * 1000 + cell the player held in your grid, or -1 when they closed it
     UC_FRAME,   // arg = const float*, seconds since the last. Only at the title screen and on a server without a
                 // character of its own, where no movement of the player here tells the time
     UC_FORWARD,  // arg = const UnchainedForward*, something another mod tells whoever listens
@@ -127,7 +127,7 @@ struct UnchainedApi {
     // Text that stays on screen until changed; null removes it, and a name ending in * removes all that start so. x and
     // y are 0 to 1, of its middle. rgb as 0xffffff.
     void (*hud)(void* self, const wchar_t* name, const wchar_t* text, float x, float y, float size, uint32_t rgb);
-    // Shows squares to click on, with a mouse cursor, or changes what yours shows. It stays until the player closes it
+    // Shows squares to hold the mouse on, with a cursor, or changes what yours shows. It stays until the player closes it
     // or you do, with a count of 0. See UC_GRID.
     void (*grid)(void* self, const UnchainedCells* groups, int count);
     // Short texts any mod or script can leave for the others, by name; null removes yours. shared gives null if there

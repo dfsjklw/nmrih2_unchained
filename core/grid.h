@@ -10,18 +10,30 @@ static const char* const kNeeded[] = {"CanvasPanel",
                                       "Image",
                                       "UniformGridPanel",
                                       "W_ButtonBase_C",
+                                      "W_Button_Primary_C",
                                       "W_Header_Popup_C",
                                       "CommonTextBlock",
                                       "CSS_BodyText_14_C",
+                                      "CSS_Inventory_Title_C",
                                       "Default__GameplayStatics",
                                       "Default__WidgetBlueprintLibrary"};
+
+static constexpr double kHold = 350;  // ms
+
+struct Slot {
+    int id;
+    void *edge, *fill;
+    bool over = false, down = false, done = false;
+    ULONGLONG since = 0;
+};
 
 static struct {
     Ref widget;
     void *world = nullptr, *pc = nullptr, *tree = nullptr, *row = nullptr;
     std::map<std::string, void*> parts;
-    std::map<void*, int> cells;
-    std::vector<int> clicked;
+    std::map<void*, Slot> cells;
+    void* close = nullptr;
+    bool closing = false;
     std::vector<chat::Cells> shown;
     bool failed = false;
 } w;
@@ -110,68 +122,128 @@ static bool Build(void* pc) {
     return true;
 }
 
+static void Color(void* image, float red, float green, float blue, float a) {
+    struct {
+        float c[4];
+    } c{{red, green, blue, a}};
+
+    Ask(image, "SetColorAndOpacity", c);
+}
+
+static void Scale(void* image, double y) {
+    struct {
+        double x, y;
+    } v{1, y};
+
+    Ask(image, "SetRenderScale", v);
+}
+
 static void* Square(const chat::Cell* c, int id) {
     void* all = New("Overlay");
-    Put(all, Tint(0, 0, 0, 0.55f));
-    if (!c) return Sized(all, 112, 112);
-    void* plate = Make("W_ButtonBase_C");
-    Say(plate, "SetButtonText", L" ");
-    Put(all, plate);
-    w.cells[plate] = id;
+    if (!c) return Sized(all, 124, 124);
+    void *edge = Tint(0.75f, 0.75f, 0.75f, 1), *fill = Tint(0.3f, 0.008f, 0.004f, 1), *plate = Make("W_ButtonBase_C");
+    Put(all, edge);
+    Put(all, Tint(0.004f, 0.004f, 0.004f, 1), {2, 2, 2, 2});
+    Put(all, fill, {2, 2, 2, 2});
+
+    struct {
+        double x, y;
+    } foot{0.5, 1};
+
+    Ask(fill, "SetRenderTransformPivot", foot);
+    Scale(fill, 0);
     void* over = New("VerticalBox");
     if (c->icon) {
         void *i = New("Image"), *fit = New("ScaleBox");
         Ask(i, native::ClassOf(c->icon) == N("Texture2D") ? "SetBrushFromTexture" : "SetBrushFromMaterial", c->icon,
             true);
         Put(fit, i, {}, Center, Middle);
-        Put(over, Sized(fit, 72, 60), {0, 10, 0, 0}, Center, Middle, 1);
+        Put(over, Sized(fit, 92, 62), {0, 8, 0, 0}, Center, Middle, 1);
     }
     void* name = Words(c->text, "CSS_BodyText_14_C", true);
     Ask(name, "SetJustification", uint8_t(1));
-    Put(over, name, {6, 2, 6, 8}, Fill, Bottom, c->icon ? 0.f : 1.f);
+    Put(over, name, {6, 2, 6, 7}, Fill, Bottom, c->icon ? 0.f : 1.f);
     Show(over, true, NoHit);
     Put(all, over);
-    return Sized(all, 112, 112);
+    Say(plate, "SetButtonText", L" ");
+    Ask(plate, "SetRenderOpacity", 0.f);
+    Put(all, plate);
+    w.cells[plate] = {id, edge, fill};
+    return Sized(all, 124, 124);
 }
 
 static void Fill() {
     Ask(w.row, "ClearChildren");
     w.cells.clear();
-    int group = 0;
-    const int count = int(chat::g_grid.size()), across = count > 2 ? (count + 1) / 2 : count;
-    std::vector<void*> columns;  // more than two: in two rows
+
+    struct Shape {
+        int have, slots, wide, rows;
+    };
+
+    std::vector<Shape> shapes;
+    int tall = 0, low = 0;
     for (auto& c : chat::g_grid) {
-        void *window = New("Overlay"), *box = New("VerticalBox"), *head = Make("W_Header_Popup_C"),
-             *squares = New("UniformGridPanel");
-        Say(head, "SetText", c.title);
-        Put(box, head);
-        Put(box, squares, {16, 16, 16, 16}, Center, Top);
-        Ask(squares, "SetSlotPadding", Pad{4, 4, 4, 4});
-        Put(window, Tint(0, 0, 0, 0.92f));
-        Put(window, Tint(0.062f, 0.003f, 0, 1, "MI_UI_PopUp_NarratorBG"));
-        Put(window, Tint(0, 0, 0, 0.5f, "MI_UI_PopUp_Background"));
-        Put(window, box);
-        const int have = int(c.cells.size()), least = std::max({have, c.slots, 4}), wide = least > 20 ? 6 : 4,
-                  n = c.slots ? least : (least + wide - 1) / wide * wide;
-        for (int i = 0; i < n; ++i)
-            Ask(squares, "AddChildToUniformGrid", Square(i < have ? &c.cells[size_t(i)] : nullptr, group * 1000 + i),
-                i / wide, i % wide);
-        if (group < across) {
-            columns.push_back(New("VerticalBox"));
-            Put(w.row, columns.back(), {group ? 24.f : 0.f, 0, 0, 0}, Left, Top);
-        }
-        Put(columns[size_t(group % across)], window, {0, group < across ? 0.f : 24.f, 0, 0}, page::Fill, Top);
-        ++group;
+        const int have = int(c.cells.size()), n = std::max({have, c.slots, 1}),
+                  wide = chat::g_grid.size() == 1 ? 6 : std::max(2, (n + 5) / 6);
+        shapes.push_back({have, n, wide, (n + wide - 1) / wide});
+        tall = std::max(tall, shapes.back().rows);
+        if (shapes.back().rows < shapes[size_t(low)].rows) low = int(shapes.size()) - 1;
     }
+    w.close = Make("W_Button_Primary_C");
+    Say(w.close, "SetButtonText", L"CLOSE");
+    const bool room = tall - shapes[size_t(low)].rows > 1;
+    void *all = New("VerticalBox"), *columns = New("HorizontalBox");
+    for (int g = 0; g < int(shapes.size()); ++g) {
+        const auto& c = chat::g_grid[size_t(g)];
+        const Shape& s = shapes[size_t(g)];
+        void *box = New("VerticalBox"), *squares = New("UniformGridPanel");
+        std::wstring title = c.title;
+        CharUpperBuffW(title.data(), DWORD(title.size()));
+        if (!title.empty()) Put(box, Words(title, "CSS_Inventory_Title_C"), {0, 0, 0, 10}, Center, Top);
+        Ask(squares, "SetSlotPadding", Pad{3, 3, 3, 3});
+        for (int i = 0; i < std::max(s.slots, s.wide); ++i)
+            Ask(squares, "AddChildToUniformGrid", Square(i < s.have ? &c.cells[size_t(i)] : nullptr, g * 1000 + i),
+                i / s.wide, i % s.wide);
+        Put(box, squares, {}, Center, Top);
+        if (room && g == low) Put(box, w.close, {}, Center, Middle, 1);
+        Put(columns, box, {g ? 26.f : 0.f, 0, 0, 0});
+    }
+    Put(all, columns, {}, Center, Top);
+    if (!room) Put(all, w.close, {0, 18, 0, 0}, Center, Top);
+    Put(w.row, Paper(all, {30, 22, 30, 28}));
     w.shown = chat::g_grid;
 }
 
 static bool Clicked(void* button) {
-    const auto i = w.cells.find(button);
-    if (i == w.cells.end() || !chat::g_gridOwner) return false;
-    w.clicked.push_back(i->second);
-    return true;
-}  // later, a button has to survive its own click
+    if (!chat::g_gridOwner) return false;
+    if (button == w.close) return w.closing = true;
+    return w.cells.count(button) != 0;
+}
+
+// the one they held long enough, or -1
+static int Held() {
+    const ULONGLONG t = GetTickCount64();
+    int got = -1;
+    for (auto& [plate, s] : w.cells) {
+        const bool over = Ask(plate, "IsHovered").get<bool>(0), down = over && Ask(plate, "IsPressed").get<bool>(0);
+        if (over != s.over) {
+            s.over = over;
+            over ? Color(s.edge, 0.6f, 0.01f, 0.005f, 1) : Color(s.edge, 0.75f, 0.75f, 0.75f, 1);
+        }
+        if (down && !s.down) s.since = t;
+        if (!down && s.down) Scale(s.fill, 0);
+        if (!down) s.done = false;
+        s.down = down;
+        if (!down || s.done) continue;
+        const double part = double(t - s.since) / kHold;
+        Scale(s.fill, std::min(part, 1.0));
+        if (part >= 1) {
+            s.done = true;
+            got = s.id;
+        }
+    }
+    return got;
+}
 
 static void Close() {
     if (void* o = w.widget) {
@@ -181,7 +253,8 @@ static void Close() {
     }
     w.widget = nullptr;
     w.cells.clear();
-    w.clicked.clear();
+    w.close = nullptr;
+    w.closing = false;
     w.shown.clear();
 }
 
@@ -193,8 +266,7 @@ static void Tick() {
         if (chat::g_gridOwner) CloseGrid(true);
         return;
     }
-    for (int id : std::exchange(w.clicked, {}))
-        if (chat::g_gridOwner) Send(*static_cast<Mod*>(chat::g_gridOwner), UC_GRID, id);
+    if (std::exchange(w.closing, false) && chat::g_gridOwner) CloseGrid(true);
     void *c = nullptr, *m = nullptr;
     if (chat::g_gridOwner && (w.failed || !ApiPlayer(&c, &m) || !At<void*>(c, off::PawnController))) CloseGrid(true);
     if (!chat::g_gridOwner) {
@@ -208,8 +280,13 @@ static void Tick() {
         CloseGrid(true);
         return;
     }
-    Lend lend;
-    if (fresh || w.shown != chat::g_grid) Fill();
-    if (fresh) Mouse(true);
+    int id;
+    {
+        Lend lend;
+        if (fresh || w.shown != chat::g_grid) Fill();
+        if (fresh) Mouse(true);
+        id = Held();
+    }
+    if (id >= 0) Send(*static_cast<Mod*>(chat::g_gridOwner), UC_GRID, id);
 }
 }

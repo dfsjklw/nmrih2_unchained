@@ -296,6 +296,7 @@ static void ApiGrid(void* self, const UnchainedCells* groups, int count) {
         return;
     }
     if (chat::g_gridOwner && chat::g_gridOwner != self) CloseGrid(true);
+    if (!chat::g_gridOwner) chat::g_gridAt = GetTickCount64();
     chat::g_gridOwner = self;
     chat::g_grid.clear();
     for (int i = 0; i < std::min(count, 4); ++i) {
@@ -1062,6 +1063,7 @@ static void FrameTick() {  // the game reads messages once a frame, so never mor
     last = now.QuadPart;
     void *c, *m;
     if (AtTitle()) page::Drag();
+    if (chat::g_gridOwner) page::grid::Tick();
     native::CloseLayers();
     if (dt <= 0 || ApiPlayer(&c, &m) || !(AtTitle() || (Dedicated() && ApiWorld()))) return;
     const float step = std::min(dt, 0.25f);
@@ -1146,7 +1148,9 @@ static LRESULT CALLBACK hkWndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             }
             if (!repeat) {
                 if (chat::g_gridOwner) {
-                    if (vk == VK_ESCAPE || vk == VK_TAB || vk == 'E') CloseGrid(true);
+                    // the E that opened it can still be on its way
+                    if (vk == VK_ESCAPE || vk == VK_TAB || (vk == 'E' && GetTickCount64() - chat::g_gridAt > 300))
+                        CloseGrid(true);
                     taken[vk] = true;
                     return 0;
                 }

@@ -29,6 +29,7 @@ struct Cells {
 };
 
 inline void* g_gridOwner;
+inline ULONGLONG g_gridAt;
 inline std::vector<Cells> g_grid;
 
 struct Hud {
