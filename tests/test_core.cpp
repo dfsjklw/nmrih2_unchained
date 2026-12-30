@@ -1549,8 +1549,9 @@ int wmain(int argc, wchar_t** argv) {
         KeepArms();
         Check(!ticking && At<uint8_t>(arms, off::AnimTickOption) == 4, "only a player's body has arms");
         At<void*>(remoteChar, 0) = Base() + off::CharVt;
-        KeepArms();
-        KeepArms();
+        const auto tick = At<void (*)(void*, float, bool)>(Base(), off::EngineTick.vtable + off::EngineTick.offset);
+        tick(nullptr, 0.005f, false);
+        tick(nullptr, 0.005f, false);
         Check(ticking == 1 && At<uint8_t>(arms, off::AnimTickOption) == 2, "the arms of who joined keep moving");
         At<uint8_t>(arms, off::AnimTickOption) = 0;
         KeepArms();

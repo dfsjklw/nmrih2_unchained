@@ -588,7 +588,6 @@ static void CommunityTick() {
     g_uploads.limit = Online() > 1 ? std::max(0, int(Num(Ini(MainIni(), L"LocalServer", L"UploadLimit"), 1024))) * 1024
                                    : 0;  // KB a second, while others play
     if (g_host.running || g_player) HostSelf();
-    if (g_host.running) KeepArms();
     SessionTick();
     Evict();
     std::vector<std::string> over = g_server.Over();
