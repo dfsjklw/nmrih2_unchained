@@ -1,7 +1,7 @@
 #pragma once
 
 namespace alerts {
-static void Close(const wchar_t* part, const char* what) {
+static void Close(const std::wstring& part, const char* what) {
     static const std::set<uint64_t> kinds{native::N("TextBlock"),       native::N("RichTextBlock"),
                                           native::N("CommonTextBlock"), native::N("CommonRichTextBlock"),
                                           native::N("KTextBlock"),      native::N("KRichTextBlock")};
@@ -26,6 +26,16 @@ static void Close(const wchar_t* part, const char* what) {
         }
 }
 
+// the popup is a sentence around this one, in the game's language
+static std::wstring NoPing() {
+    static void* const library = native::Each(
+        [](void* o, char*) { return native::NameOf(o) == native::N("Default__KismetTextLibrary"); });
+    static wchar_t key[] = L"Matchmaking.Error.QosFailure";
+    const int size = int(std::size(key));
+    const auto r = page::Ask(library, "TextFromStringTable", native::N("Online_General"), FString{key, size, size});
+    return FromF(Game<const FString* (*)(const void*)>(off::TextToString)(r.b + 24));
+}
+
 // the menu whines when it can't measure matchmaking. nobody here has any
 static void NoMatchmaking() {
     static ULONGLONG next, first;
@@ -33,7 +43,7 @@ static void NoMatchmaking() {
     if (now < next || !AtTitle()) return;
     next = now + 1000;
     if (!first) first = now;
-    if (now - first < 120000) Close(L"QoS", "matchmaking");
+    if (now - first < 120000) Close(NoPing(), "matchmaking");
 }
 
 // "Host closed the connection", when it only changed map
