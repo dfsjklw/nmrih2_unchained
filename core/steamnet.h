@@ -365,12 +365,12 @@ private:
 
     static std::vector<Option>
     // 24, 25: how long to wait. 9: bytes that may queue. 10, 11: bytes a second, steam takes the lower one after the
-    // first loss. 104: 0 is only steam's relays, 6 shows the other side our addresses and takes the faster way. 201:
+    // first loss. 104: 0 is only steam's relays, 4 shows the other side our public ip and takes the faster way. 201:
     // the callback
     Options(bool direct) {
         std::vector<Option> o;
         for (auto [k, v] :
-             {std::pair{24, 12000}, {25, 15000}, {9, 2 << 20}, {10, 4 << 20}, {11, 16 << 20}, {104, direct ? 6 : 0}}) {
+             {std::pair{24, 12000}, {25, 15000}, {9, 2 << 20}, {10, 4 << 20}, {11, 16 << 20}, {104, direct ? 4 : 0}}) {
             Option x{};
             x.what = k;
             x.type = 1;

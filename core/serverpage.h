@@ -276,10 +276,8 @@ static void FillSide() {
             if (s.viaSteam) {
                 void* o = Option(lang::T(L"servers.host.direct", L"Allow direct connections"),
                                  Checkbox(s.direct, !s.hosting, &p.direct));
-                Say(o, "SetToolTipText",
-                    lang::T(L"servers.host.direct_tip",
-                            L"Lower ping, but you and your players can see each other's IP"));
-                Show(o, true);  // or the mouse goes right through it
+                Tip(o, lang::T(L"servers.host.direct_tip",
+                               L"Can lower ping. You and your players can see each other's IP"));
                 Put(p.side, o);
             }
             Put(p.side,

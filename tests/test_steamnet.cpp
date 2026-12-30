@@ -573,13 +573,13 @@ int main(int argc, char** argv) {
         t.Open(port, true, true);
         for (int k = 0; k < 100 && !(fake::listenWay && t.Listed()); ++k) Sleep(50);
         const int slow = t.Reach(me);
-        Check(slow > 0 && fake::listenWay == 6 && !fake::joinWay, "a host who allows direct connections");
+        Check(slow > 0 && fake::listenWay == 4 && !fake::joinWay, "a host who allows direct connections");
         fake::me += 1;
         auto f = p2p::List();
         fake::me -= 1;
         Check(f.size() == 1 && f[0].direct, "says so in the list");
         const int fast = t.Reach(me, true);
-        Check(fast > 0 && fast != slow && fake::joinWay == 6, "a player who does too gets a new connection");
+        Check(fast > 0 && fast != slow && fake::joinWay == 4, "a player who does too gets a new connection");
         Check(t.Reach(me, true) == fast && t.Reach(me) == slow, "and the old one stays as it was");
         Sleep(500);
         const std::string id = "steam: " + std::to_string(me);

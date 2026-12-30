@@ -225,6 +225,11 @@ static void Enable(void* w, bool on) { Ask(w, "SetIsEnabled", on); }
 
 static void Show(void* w, bool on, Look look = Shown) { Ask(w, "SetVisibility", uint8_t(on ? look : Collapsed)); }
 
+static void Tip(void* w, const std::wstring& t) {
+    Say(w, "SetToolTipText", t);
+    Show(w, true);  // or the mouse goes right through it
+}
+
 static void* Checkbox(bool on, bool enabled, void** out) {
     void *w = *out = Make("W_Option_CheckBox_C"), *big = New("ScaleBox");
     Ask(w, "SetChecked", on);
@@ -684,7 +689,7 @@ static void FillSide() {
             o.shown = t.value;
             void* line = New("HorizontalBox");
             void* name = Words(m->In(L"setting." + t.key + L".label", t.label), "CSS_BodyText_C");
-            if (!t.help.empty()) Say(name, "SetToolTipText", m->In(L"setting." + t.key + L".help", t.help));
+            if (!t.help.empty()) Tip(name, m->In(L"setting." + t.key + L".help", t.help));
             Put(line, name, {0, 0, 8, 0}, Fill, Middle, 1);
             if (t.isBool) {
                 void* check = Checkbox(t.value != 0, !Fixed(*m), &o.w);
