@@ -1088,7 +1088,6 @@ static LRESULT CALLBACK hkWndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case kStart: {
             g_window = w;
             const bool safe = GetEnvironmentVariableW(L"UNCHAINED_NO_MODS", nullptr, 0) != 0;
-            lang::Load(g_root, Ini(MainIni(), L"Launcher", L"Language"));
             if (safe)
                 Log("started without mods");
             else {

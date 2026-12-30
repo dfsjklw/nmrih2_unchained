@@ -663,7 +663,10 @@ static void Tick() {
         return;
     }
     const ULONGLONG now = GetTickCount64();
-    if (g.home != native::g_menu.home) {
+    static ULONGLONG listened;
+    const bool speak = now - listened > 1000;
+    if (speak) listened = now;
+    if ((speak && NewLanguage()) || g.home != native::g_menu.home) {
         g = {};
         servers::Reset();
         g.home = native::g_menu.home;

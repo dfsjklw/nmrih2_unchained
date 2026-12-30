@@ -714,6 +714,19 @@ static void FillSide() {
     Put(g.side, row, {0, 16, 0, 8}, Left);
 }
 
+// true when the game has switched to another language. it goes by its options, on a first start by windows
+static bool NewLanguage() {
+    static void* const library = native::Each(
+        [](void* o, char*) { return native::NameOf(o) == N("Default__KismetInternationalizationLibrary"); });
+    const auto r = Ask(library, "GetCurrentLanguage").get<FString>(0);
+    const std::wstring now = FromF(&r);
+    Game<void (*)(void*)>(off::Free)(r.data);
+    if (now == lang::g_code) return false;
+    lang::Load(g_root, now);
+    for (Mod& m : g_mods) m.words = lang::Read(m.dir);
+    return true;
+}
+
 static bool Build(void* (*servers)()) {
     static const std::vector<const char*> needed{"CanvasPanel", "VerticalBox", "HorizontalBox", "Overlay", "SizeBox",
                                                  "ScrollBox", "ScaleBox", "Image", "EditableText", "BackgroundBlur",
@@ -777,9 +790,14 @@ static bool Build(void* (*servers)()) {
     Put(below, g.status, {16, 0, 0, 0}, Left, Middle, 1);
     Put(left, below);
     void* const other = servers();
-    static const FTextValue &name = *new FTextValue(lang::T(L"tab.mods", L"Mods")),
-                            &name2 = *new FTextValue(lang::T(L"tab.servers", L"Servers"));
+    const FTextValue &name = *new FTextValue(lang::T(L"tab.mods", L"Mods")),
+                     &name2 = *new FTextValue(lang::T(L"tab.servers", L"Servers"));  // the tabs hold on to them
     std::vector<Tab> all(have, have + count);
+    std::erase_if(all, [](auto& t) {  // ours, in the language before
+        const bool old = t.id == N("UnchainedServers") || t.id == N("UnchainedMods");
+        if (old) Ask(t.widget, "RemoveFromParent");
+        return old;
+    });
     for (auto& t : all) t.button = nullptr;
     auto add = [&](const char* id, const FTextValue& text, void* root) {
         Ask(g.switcher, "AddChild", root);

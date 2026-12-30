@@ -2,6 +2,7 @@
 // not Ini(): that goes through the pc's old encoding, and a chinese windows chews up utf-8
 #pragma once
 #include <windows.h>
+#include <shlwapi.h>
 #include <fstream>
 #include <map>
 #include <string>
@@ -57,6 +58,22 @@ static const wchar_t* T(const wchar_t* key, const wchar_t* english) {
     return it == g_text.end() ? english : it->second.c_str();
 }
 
-// errors are kept in english for the log, so the english text is the key
-static const std::wstring& Error(const std::wstring& english) { return Find(g_text, L"error." + english, english); }
+// errors are kept in english for the log, so the english text is the key. a * in it stands for a name
+static std::wstring Error(const std::wstring& english) {
+    const std::wstring low = L"error." + Lower(english);
+    for (auto& [key, text] : g_text) {
+        if (!PathMatchSpecW(low.c_str(), key.c_str())) continue;
+        std::wstring r = text;
+        size_t at = 0, from = 0;
+        for (size_t star; (star = key.find(L'*', from)) != key.npos; from = star + 1) {
+            at += star - from;
+            const std::wstring next = key.substr(star + 1, key.find(L'*', star + 1) - star - 1);
+            const size_t end = next.empty() ? low.size() : low.find(next, at);
+            if (const size_t put = r.find(L'*'); put != r.npos) r.replace(put, 1, english.substr(at - 6, end - at));
+            at = end;
+        }
+        return r;
+    }
+    return english;
+}
 }  // namespace lang

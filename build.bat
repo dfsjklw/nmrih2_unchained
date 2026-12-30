@@ -32,7 +32,7 @@ build\test_model.exe "plugins\hatsune-miku\models\Hatsune Miku" build\model.png 
 build\test_movement.exe plugins\source-movement\shared || exit /b 1
 cl %FLAGS% tests\test_names.cpp /Fe:build\test_names.exe || exit /b 1
 build\test_names.exe . || exit /b 1
-cl %FLAGS% tests\test_lang.cpp /Fe:build\test_lang.exe /link user32.lib || exit /b 1
+cl %FLAGS% tests\test_lang.cpp /Fe:build\test_lang.exe /link user32.lib shlwapi.lib || exit /b 1
 build\test_lang.exe || exit /b 1
 cl %FLAGS% tests\test_docs.cpp /Fe:build\test_docs.exe || exit /b 1
 build\test_docs.exe . || exit /b 1

@@ -550,7 +550,8 @@ static void Click(int id) {
                 break;
             case ui::HostStart: {
                 std::wstring why;
-                if (!OpenServer(why) && !why.empty()) Dialog(lang::T(L"dlg.cannot_host", L"CANNOT HOST"), Fold(why));
+                if (!OpenServer(why) && !why.empty())
+                    Dialog(lang::T(L"dlg.cannot_host", L"CANNOT HOST"), Fold(lang::Error(why)));
                 break;
             }
             case ui::ModReset:

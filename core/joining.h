@@ -381,7 +381,7 @@ static void Enter(net::Address at, std::string password, net::Info theirs) {
                     return;
                 }
                 EndSession("could not join");
-                Dialog(lang::T(L"dlg.cannot_join", L"CANNOT JOIN"), Fold(Wide(error)));
+                Dialog(lang::T(L"dlg.cannot_join", L"CANNOT JOIN"), Fold(lang::Error(Wide(error))));
                 return;
             }
             if (g_session.on) {
@@ -444,7 +444,7 @@ static void Download(net::Address at, std::string password, net::Info theirs, st
             if (why.empty())
                 Enter(at, password, theirs);
             else if (why != "cancelled")
-                Dialog(lang::T(L"dlg.cannot_join", L"CANNOT JOIN"), Fold(Wide(why)));
+                Dialog(lang::T(L"dlg.cannot_join", L"CANNOT JOIN"), Fold(lang::Error(Wide(why))));
         });
     });
 }
