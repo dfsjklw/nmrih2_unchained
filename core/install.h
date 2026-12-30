@@ -104,18 +104,6 @@ static std::wstring Inspect(const fs::path& zip, bool* native = nullptr, bool* p
     return total > 1ull << 30 ? L"Too large" : ini ? L"" : L"Not a mod";
 }
 
-static bool Native(const fs::path& zip) {
-    bool n = false;
-    Inspect(zip, &n);
-    return n;
-}
-
-static bool Paks(const fs::path& zip) {
-    bool n = false, p = false;
-    Inspect(zip, &n, &p);
-    return p;
-}
-
 // windows' own file window. needs a thread to itself, comes back empty if they change their mind
 static fs::path Browse(HWND over) {
     using Microsoft::WRL::ComPtr;

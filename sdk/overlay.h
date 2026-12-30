@@ -18,10 +18,15 @@ inline HWND GameWindow() {
     return w;
 }
 
-// runs until the game window closes. coordinates are for a 1080-pixel-high screen, width x 1080 at the left edge.
-// visible(): anything to show? dirty(): changed since last call? draw(Graphics&)
+// waits for the game window and runs until it closes. coordinates are for a 1080-pixel-high screen.
+// visible(): anything to show? dirty(): changed since last call? draw(Graphics&, width)
 template <class Visible, class Dirty, class Draw>
-void Run(HWND game, const wchar_t* cls, int width, Visible visible, Dirty dirty, Draw draw) {
+void Run(const wchar_t* cls, Visible visible, Dirty dirty, Draw draw) {
+    HWND game;
+    while (!(game = GameWindow())) Sleep(500);
+    RECT first{};
+    for (int i = 0; i < 100 && (!GetClientRect(game, &first) || first.bottom < 100); ++i) Sleep(200);
+    const int width = first.bottom > 0 ? std::clamp(int(1080. * first.right / first.bottom), 800, 4000) : 1920;
     Gdiplus::GdiplusStartupInput in;
     ULONG_PTR token;
     if (Gdiplus::GdiplusStartup(&token, &in, nullptr) != Gdiplus::Ok) return;
@@ -71,7 +76,7 @@ void Run(HWND game, const wchar_t* cls, int width, Visible visible, Dirty dirty,
                     Gdiplus::Graphics g(&s);
                     g.Clear(Gdiplus::Color(0, 0, 0, 0));
                     g.ScaleTransform(k, k);
-                    draw(g);
+                    draw(g, width);
                 }
                 POINT src{0, 0};
                 SIZE sz{bw, bh};

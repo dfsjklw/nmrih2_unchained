@@ -1,22 +1,10 @@
 #pragma once
 
 namespace page::grid {
-static const char* const kNeeded[] = {"CanvasPanel",
-                                      "VerticalBox",
-                                      "HorizontalBox",
-                                      "Overlay",
-                                      "SizeBox",
-                                      "ScaleBox",
-                                      "Image",
-                                      "UniformGridPanel",
-                                      "W_ButtonBase_C",
-                                      "W_Button_Primary_C",
-                                      "W_Header_Popup_C",
-                                      "CommonTextBlock",
-                                      "CSS_BodyText_14_C",
-                                      "CSS_Inventory_Title_C",
-                                      "Default__GameplayStatics",
-                                      "Default__WidgetBlueprintLibrary"};
+static const std::vector<const char*> kNeeded{
+    "CanvasPanel", "VerticalBox", "HorizontalBox", "Overlay", "SizeBox", "ScaleBox", "Image", "UniformGridPanel",
+    "W_ButtonBase_C", "W_Button_Primary_C", "W_Header_Popup_C", "CommonTextBlock", "CSS_BodyText_14_C",
+    "CSS_Inventory_Title_C", "Default__GameplayStatics", "Default__WidgetBlueprintLibrary"};
 
 static constexpr double kHold = 350;  // ms
 
@@ -38,47 +26,6 @@ static struct {
     bool failed = false;
 } w;
 
-struct Lend {
-    void *home = g.home, *tree = g.tree, *player = g.player;
-
-    Lend() {
-        std::swap(g.parts, w.parts);
-        g.home = g.player = w.pc;
-        g.tree = w.tree;
-    }
-
-    ~Lend() {
-        std::swap(g.parts, w.parts);
-        g.home = home;
-        g.tree = tree;
-        g.player = player;
-    }
-};
-
-static bool Find() {
-    std::map<uint64_t, const char*> want;
-    for (auto* n : kNeeded) want[N(n)] = n;
-    const uint64_t cls = N("Class"), bp = N("WidgetBlueprintGeneratedClass"), bpc = N("BlueprintGeneratedClass"),
-                   material = N("MaterialInstanceConstant"), paper = N("MI_UI_PopUp_NarratorBG"),
-                   fill = N("MI_UI_PopUp_Background");
-    native::Each([&](void* o, char*) {
-        const uint64_t n = native::NameOf(o);
-        if ((n == paper || n == fill) && native::ClassOf(o) == material)
-            w.parts[n == paper ? "MI_UI_PopUp_NarratorBG" : "MI_UI_PopUp_Background"] = o;
-        if (const auto i = want.find(n); i != want.end()) {
-            const uint64_t c = native::ClassOf(o);
-            if (c == cls || c == bp || c == bpc || !strncmp(i->second, "Default__", 9)) w.parts[i->second] = o;
-        }
-        return false;
-    });
-    for (auto* n : kNeeded)
-        if (!w.parts.count(n)) {
-            Log("grid: the game has no %s", n);
-            return false;
-        }
-    return true;
-}
-
 static void Mouse(bool on) {
     void* lib = Part("Default__WidgetBlueprintLibrary");
     auto& flag = At<uint8_t>(w.pc, off::ShowMouseCursor);
@@ -94,14 +41,10 @@ static void Mouse(bool on) {
 static bool Build(void* pc) {
     w.pc = pc;
     w.parts.clear();
-    if (!Find()) return false;
-    Lend lend;
-    void* made = Make("W_Header_Popup_C");
+    Lend lend(w.parts, nullptr, pc);
+    if (!Gather("grid", kNeeded)) return false;
+    void* made = Blank(w.tree);
     if (!made) return false;
-    const uint64_t cls = N("WidgetTree");
-    w.tree = native::Each([&](void* o, char*) { return native::ClassOf(o) == cls && native::Outer(o) == made; });
-    if (!w.tree) return false;
-    g.tree = w.tree;
     void *root = New("CanvasPanel"), *shade = Tint(0, 0, 0, 0.5f);
     w.row = New("HorizontalBox");
     if (!root || !shade || !w.row) return false;
@@ -122,12 +65,14 @@ static bool Build(void* pc) {
     return true;
 }
 
-static void Color(void* image, float red, float green, float blue, float a) {
-    struct {
-        float c[4];
-    } c{{red, green, blue, a}};
+static void* Art(const wchar_t* path, float red, float green, float blue) {
+    void* i = Tint(red, green, blue, 1);
+    Ask(i, "SetBrushFromMaterial", panel::Picture(path));
+    return i;
+}
 
-    Ask(image, "SetColorAndOpacity", c);
+static void Edge(void* image, bool over) {
+    over ? Paint(image, 0.8f, 0.01f, 0.01f, 1) : Paint(image, 0.6f, 0.6f, 0.6f, 1);
 }
 
 static void Scale(void* image, double y) {
@@ -141,10 +86,14 @@ static void Scale(void* image, double y) {
 static void* Square(const chat::Cell* c, int id) {
     void* all = New("Overlay");
     if (!c) return Sized(all, 124, 124);
-    void *edge = Tint(0.75f, 0.75f, 0.75f, 1), *fill = Tint(0.3f, 0.008f, 0.004f, 1), *plate = Make("W_ButtonBase_C");
+    // the edge of supplies in the hud, and the red of the wheel
+    void *edge = Art(L"/Game/UI/Shared/Materials/HUD/MI_UI_RectangularStroke_SupplyItem", 1, 1, 1),
+         *fill = Art(L"/Game/UI/Shared/Materials/Inventory/MI_UI_QuickSlots_Inventory", 0.6f, 0.005f, 0.005f),
+         *plate = Make("W_ButtonBase_C");
+    Edge(edge, false);
+    Put(all, Tint(0, 0, 0, 0.8f));
+    Put(all, fill);
     Put(all, edge);
-    Put(all, Tint(0.004f, 0.004f, 0.004f, 1), {2, 2, 2, 2});
-    Put(all, fill, {2, 2, 2, 2});
 
     struct {
         double x, y;
@@ -193,20 +142,20 @@ static void Fill() {
     Say(w.close, "SetButtonText", L"CLOSE");
     const bool room = tall - shapes[size_t(low)].rows > 1;
     void *all = New("VerticalBox"), *columns = New("HorizontalBox");
-    for (int g = 0; g < int(shapes.size()); ++g) {
-        const auto& c = chat::g_grid[size_t(g)];
-        const Shape& s = shapes[size_t(g)];
+    for (int n = 0; n < int(shapes.size()); ++n) {
+        const auto& c = chat::g_grid[size_t(n)];
+        const Shape& s = shapes[size_t(n)];
         void *box = New("VerticalBox"), *squares = New("UniformGridPanel");
         std::wstring title = c.title;
         CharUpperBuffW(title.data(), DWORD(title.size()));
         if (!title.empty()) Put(box, Words(title, "CSS_Inventory_Title_C"), {0, 0, 0, 10}, Center, Top);
         Ask(squares, "SetSlotPadding", Pad{3, 3, 3, 3});
         for (int i = 0; i < std::max(s.slots, s.wide); ++i)
-            Ask(squares, "AddChildToUniformGrid", Square(i < s.have ? &c.cells[size_t(i)] : nullptr, g * 1000 + i),
+            Ask(squares, "AddChildToUniformGrid", Square(i < s.have ? &c.cells[size_t(i)] : nullptr, n * 1000 + i),
                 i / s.wide, i % s.wide);
         Put(box, squares, {}, Center, Top);
-        if (room && g == low) Put(box, w.close, {}, Center, Middle, 1);
-        Put(columns, box, {g ? 26.f : 0.f, 0, 0, 0});
+        if (room && n == low) Put(box, w.close, {}, Center, Middle, 1);
+        Put(columns, box, {n ? 26.f : 0.f, 0, 0, 0});
     }
     Put(all, columns, {}, Center, Top);
     if (!room) Put(all, w.close, {0, 18, 0, 0}, Center, Top);
@@ -228,7 +177,7 @@ static int Held() {
         const bool over = Ask(plate, "IsHovered").get<bool>(0), down = over && Ask(plate, "IsPressed").get<bool>(0);
         if (over != s.over) {
             s.over = over;
-            over ? Color(s.edge, 0.6f, 0.01f, 0.005f, 1) : Color(s.edge, 0.75f, 0.75f, 0.75f, 1);
+            Edge(s.edge, over);
         }
         if (down && !s.down) s.since = t;
         if (!down && s.down) Scale(s.fill, 0);
@@ -247,7 +196,7 @@ static int Held() {
 
 static void Close() {
     if (void* o = w.widget) {
-        Lend lend;
+        Lend lend(w.parts, w.tree, w.pc);
         Mouse(false);
         Ask(o, "RemoveFromParent");
     }
@@ -282,7 +231,7 @@ static void Tick() {
     }
     int id;
     {
-        Lend lend;
+        Lend lend(w.parts, w.tree, w.pc);
         if (fresh || w.shown != chat::g_grid) Fill();
         if (fresh) Mouse(true);
         id = Held();

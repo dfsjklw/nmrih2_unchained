@@ -94,6 +94,25 @@ static Block Ask(void* o, const char* f, const A&... a) {
     return k;
 }
 
+// borrows the functions below for widgets outside the home screen
+struct Lend {
+    std::map<std::string, void*>& parts;
+    void *home = g.home, *tree = g.tree, *player = g.player;
+
+    Lend(std::map<std::string, void*>& to, void* itsTree, void* itsPlayer) : parts(to) {
+        std::swap(g.parts, parts);
+        g.home = g.player = itsPlayer;
+        g.tree = itsTree;
+    }
+
+    ~Lend() {
+        std::swap(g.parts, parts);
+        g.home = home;
+        g.tree = tree;
+        g.player = player;
+    }
+};
+
 // with a skill slot free the game jumps to CHARACTER. there's always one free now, so jump back once, unless they
 // clicked something
 static ULONGLONG g_stayHome;
@@ -108,6 +127,31 @@ static void Say(void* o, const char* f, const std::wstring& t) {
 static void* Part(const char* n) {
     const auto i = g.parts.find(n);
     return i == g.parts.end() ? nullptr : i->second;
+}
+
+static bool Gather(const char* who, const std::vector<const char*>& needed) {
+    static const char* const art[] = {"MI_UI_PopUp_NarratorBG", "MI_UI_PopUp_Background", "MI_UI_CharacterName_Backdrop",
+                                      "MI_UI_Label_Bg", "T_UI_Lock_Icon"};
+    std::map<uint64_t, const char*> want, pictures;
+    for (auto* n : needed) want[N(n)] = n;
+    for (auto* n : art) pictures[N(n)] = n;
+    want[N("W_Button_MapSelection_C")] = "W_Button_MapSelection_C";  // no cards, no grid. cope
+    const uint64_t cls = N("Class"), bp = N("WidgetBlueprintGeneratedClass"), bpc = N("BlueprintGeneratedClass"),
+                   material = N("MaterialInstanceConstant"), texture = N("Texture2D");
+    native::Each([&](void* o, char*) {
+        const uint64_t n = native::NameOf(o), c = native::ClassOf(o);
+        if (const auto i = pictures.find(n); i != pictures.end() && (c == material || c == texture))
+            g.parts[i->second] = o;
+        if (const auto i = want.find(n); i != want.end())
+            if (c == cls || c == bp || c == bpc || !strncmp(i->second, "Default__", 9)) g.parts[i->second] = o;
+        return false;
+    });
+    for (auto* n : needed)
+        if (!Part(n)) {
+            Log("%s: the game has no %s", who, n);
+            return false;
+        }
+    return true;
 }
 
 static void* New(const char* cls) {
@@ -264,15 +308,18 @@ static void* Drawn(const std::wstring& name, const std::wstring& shows,
     return Shot(Import(file));
 }
 
-static void* Tint(float red, float green, float blue, float a, const char* material = nullptr) {
-    void* i = New("Image");
-    if (material && Part(material)) Ask(i, "SetBrushFromMaterial", Part(material));
-
+static void Paint(void* image, float red, float green, float blue, float a) {
     struct {
         float c[4];
     } c{{red, green, blue, a}};
 
-    Ask(i, "SetColorAndOpacity", c);
+    Ask(image, "SetColorAndOpacity", c);
+}
+
+static void* Tint(float red, float green, float blue, float a, const char* material = nullptr) {
+    void* i = New("Image");
+    if (material && Part(material)) Ask(i, "SetBrushFromMaterial", Part(material));
+    Paint(i, red, green, blue, a);
     return i;
 }
 
@@ -283,6 +330,16 @@ static void* Paper(void* content, Pad pad) {
     Put(all, Tint(0, 0, 0, 0.5f, "MI_UI_PopUp_Background"));
     Put(all, content, pad);
     return all;
+}
+
+// an empty popup on the screen, to fill with whatever
+static void* Blank(void*& tree) {
+    void* made = Make("W_Header_Popup_C");
+    const uint64_t cls = N("WidgetTree");
+    tree = made ? native::Each([&](void* o, char*) { return native::ClassOf(o) == cls && native::Outer(o) == made; })
+                : nullptr;
+    g.tree = tree;
+    return tree ? made : nullptr;
 }
 
 static void* Picture(const Mod& m) { return Shot(Texture(m.id, m.name, m.thumb)); }
@@ -648,65 +705,26 @@ static void FillSide() {
 }
 
 static bool Build(void* (*servers)()) {
-    static const char* const needed[] = {"CanvasPanel",
-                                         "VerticalBox",
-                                         "HorizontalBox",
-                                         "Overlay",
-                                         "SizeBox",
-                                         "ScrollBox",
-                                         "ScaleBox",
-                                         "Image",
-                                         "EditableText",
-                                         "BackgroundBlur",
-                                         "W_Header_Popup_C",
-                                         "TextBlock",
-                                         "CommonTextBlock",
-                                         "W_Option_CheckBox_C",
-                                         "W_Option_Slider_C",
-                                         "W_ButtonBase_C",
-                                         "W_Button_Primary_C",
-                                         "WBP_Inventory_Divider_C",
-                                         "CSS_Inventory_Title_C",
-                                         "CSS_BodyText_C",
-                                         "CSS_BodyText_14_C",
-                                         "Default__GameplayStatics",
-                                         "Default__WidgetBlueprintLibrary",
-                                         "Default__KismetRenderingLibrary",
-                                         "Default__SlateBlueprintLibrary"};
-    std::map<uint64_t, const char*> want;
-    for (auto* n : needed) want[N(n)] = n;
-    want[N("W_Button_MapSelection_C")] = "W_Button_MapSelection_C";  // no cards, no grid. cope
-    const uint64_t cls = N("Class"), bp = N("WidgetBlueprintGeneratedClass"), bpc = N("BlueprintGeneratedClass"),
-                   header = N("W_MainMenu_TabHeader"), tabs = N("TabSwitcher"), lock = N("T_UI_Lock_Icon"),
-                   texture = N("Texture2D"), material = N("MaterialInstanceConstant"),
-                   paper = N("MI_UI_PopUp_NarratorBG"), fill = N("MI_UI_PopUp_Background"),
-                   splash = N("MI_UI_CharacterName_Backdrop"), label = N("MI_UI_Label_Bg");
+    static const std::vector<const char*> needed{"CanvasPanel", "VerticalBox", "HorizontalBox", "Overlay", "SizeBox",
+                                                 "ScrollBox", "ScaleBox", "Image", "EditableText", "BackgroundBlur",
+                                                 "W_Header_Popup_C", "TextBlock", "CommonTextBlock",
+                                                 "W_Option_CheckBox_C", "W_Option_Slider_C", "W_ButtonBase_C",
+                                                 "W_Button_Primary_C", "WBP_Inventory_Divider_C",
+                                                 "CSS_Inventory_Title_C", "CSS_BodyText_C", "CSS_BodyText_14_C",
+                                                 "Default__GameplayStatics", "Default__WidgetBlueprintLibrary",
+                                                 "Default__KismetRenderingLibrary",
+                                                 "Default__SlateBlueprintLibrary"};
+    const uint64_t header = N("W_MainMenu_TabHeader"), tabs = N("TabSwitcher");
     native::Each([&](void* o, char*) {
         const uint64_t n = native::NameOf(o);
-        if (n == header || n == tabs) {
-            if (native::Inside(o, g.home, 2)) (n == header ? g.header : g.switcher) = o;
-            return false;
-        }
-        if ((n == paper || n == fill || n == splash || n == label) && native::ClassOf(o) == material)
-            g.parts[n == paper    ? "MI_UI_PopUp_NarratorBG"
-                    : n == fill   ? "MI_UI_PopUp_Background"
-                    : n == splash ? "MI_UI_CharacterName_Backdrop"
-                                  : "MI_UI_Label_Bg"] = o;
-        if (n == lock && native::ClassOf(o) == texture) g.parts["T_UI_Lock_Icon"] = o;
-        const auto i = want.find(n);
-        if (i != want.end()) {
-            const uint64_t c = native::ClassOf(o);
-            if (c == cls || c == bp || c == bpc || !strncmp(i->second, "Default__", 9)) g.parts[i->second] = o;
-        }
+        if ((n == header || n == tabs) && native::Inside(o, g.home, 2)) (n == header ? g.header : g.switcher) = o;
         return false;
     });
     if (!g.header || !g.switcher) return false;
-    for (auto* n : needed)
-        if (!Part(n)) {
-            Log("mods tab: the game has no %s", n);
-            g.failed = true;
-            return false;
-        }
+    if (!Gather("mods tab", needed)) {
+        g.failed = true;
+        return false;
+    }
     const Tab* have = At<Tab*>(g.header, off::TabsRegistered);
     const int count = At<int>(g.header, off::TabsRegistered + 8);
     if (!count) return false;
@@ -725,14 +743,7 @@ static bool Build(void* (*servers)()) {
         g.failed = true;
         return false;
     }
-    void* shade = New("Image");
-    {
-        struct {
-            float c[4];
-        } black{{0, 0, 0, 0.55f}};
-
-        Ask(shade, "SetColorAndOpacity", black);
-    }
+    void* shade = Tint(0, 0, 0, 0.55f);
     Show(shade, true, NoHit);
     Place(g.root, shade, 0, 0, 0, 0, 0, 0, 1, 1);
     void *left = New("VerticalBox"), *below = New("HorizontalBox");

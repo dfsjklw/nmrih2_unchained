@@ -56,14 +56,8 @@ static void Sync(Field& f) {
 }
 
 static void* Input(int id, const wchar_t* hint, std::vector<Field>& to) {
-    void *all = New("Overlay"), *back = New("Image"), *edit = New("EditableText");
-
-    struct {
-        float c[4];
-    } tint{{1, 1, 1, 0.07f}};
-
-    Ask(back, "SetColorAndOpacity", tint);
-    Put(all, back);
+    void *all = New("Overlay"), *edit = New("EditableText");
+    Put(all, Tint(1, 1, 1, 0.07f));
     {
         void* like = Words(L"", "CSS_BodyText_C");
         Block k;
@@ -379,7 +373,7 @@ static void Question() {
         height = 680;
         if (l) {
             void* c = New("ScrollBox");
-            Section(c, L"C++ AND PAK MODS", q.core, true);
+            Section(c, L"C++ AND PAK", q.core, true);
             Section(c, L"DOWNLOAD", q.get, true);
             Section(c, L"ENABLE", q.enable, true);
             Put(body, c, {0, 0, r ? 16.f : 0.f, 0}, Fill, VFill, 1);
@@ -417,13 +411,7 @@ static void Reset() { p = {}; }
 
 static void* Build() {
     p.root = New("CanvasPanel");
-    void* shade = New("Image");
-
-    struct {
-        float c[4];
-    } black{{0, 0, 0, 0.55f}};
-
-    Ask(shade, "SetColorAndOpacity", black);
+    void* shade = Tint(0, 0, 0, 0.55f);
     Show(shade, true, NoHit);
     Place(p.root, shade, 0, 0, 0, 0, 0, 0, 1, 1);
     void *left = New("VerticalBox"), *right = New("VerticalBox"), *below = New("HorizontalBox");

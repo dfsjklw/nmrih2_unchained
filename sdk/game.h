@@ -56,7 +56,7 @@ constexpr int ActorHidden = 0x60 /* 0x80 */, RootComponent = 0x1c0, AttachChildr
               CharacterMovement = 0x348, CapsuleComponent = 0x350, PawnController = 0x2f0,
               ShowMouseCursor = 0x564 /* bit 1 */, ControlRotation = 0x338;
 
-// Textures, materials and moving parts (Source Maps)
+// Textures, materials and moving parts
 constexpr uint32_t CreateTexture = 0x42d8830, Malloc = 0x5ee3590, Free = 0x1214d40, MipCtor = 0x42d59d0,
                    BulkLock = 0x142c070, BulkRealloc = 0x142d890, BulkUnlock = 0x142ec50, SetMidTexture = 0x3e32c70,
                    SetMidScalar = 0x3e32450, SetVisibility = 0x3af4750, SetWorldPose = 0x3ae6390,
@@ -65,14 +65,14 @@ constexpr int TexturePlatformData = 0x160, PlatformMips = 0x18, MipBulk = 0x20, 
               TextureFlags = 0xd0 /* &1 = NeverStream */, VtUpdateResource = 0x328, VtSetCollisionEnabled = 0x768,
               VtSetCollisionProfile = 0x770, VtDestroyComponent = 0x490;
 
-// Weapons, widgets and calling the engine's own script functions (Source Maps)
+// Weapons, widgets and calling the engine's own script functions
 constexpr Slot WeaponTrace{0x8fa8fd0, 0x758, 0x5b3fb20};  // AKAbilityTargetActor_WeaponTrace: a player fires a shot
 constexpr Slot MeleeTraceBegin{0x8fc3a28, 0x2f0,
                                0x5c979c0};  // UKAnimNotifyState_MeleeTrace::NotifyBegin: a swing connects from here on
 constexpr uint32_t ObjectiveIndicatorClass = 0x5f5dfe0, ObjectiveLogClass = 0x5f5e5b0, HeightFogClass = 0x373f1b0,
                    SetRenderOpacity = 0x362e460, FindFunction = 0x1570510;
 constexpr int VtProcessEvent = 0x260;
-// A light that follows the player (Source Maps)
+// A light that follows the player
 constexpr uint32_t PointLightClass = 0x3a662c0, PrimitiveClass = 0x37b7c00, SetLightColor = 0x3aa6d50,
                    UpdateBrightness = 0x3aac330, SetLightShadows = 0x3aa51c0, SetLightingChannels = 0x3aa6fd0;
 constexpr int LightIntensity = 0x274, LightChannels = 0x2e9, LightUnits = 0x3b0 /* 1 = candelas */, LightRadius = 0x3bc;
@@ -93,7 +93,7 @@ constexpr int VtSuicide = 0x570, VtSpawnItem = 0x600, VtCure = 0x640, VtRecover 
               VtSetHealth = 0x690, VtHeal = 0x6a0, VtHurt = 0x6b0, VtNoTarget = 0x6d0;  // UKCheatManager
 constexpr int VtAssetIdList = 0x358, VtConsoleInput = 0xe8, VtConsoleCommand = 0xde8 /* APlayerController */;
 
-// Playing with others (core). Game modes: asked when somebody connects, gets a controller, is in, and leaves.
+// Playing with others. Game modes: asked when somebody connects, gets a controller, is in, and leaves.
 constexpr uint32_t GameModesA[] = {0x9063260, 0x9066300, 0x9283000, 0x92960a0}, PreLoginA = 0x5d71af0,
                    LoginA = 0x5d6ab60, PostLoginA = 0x5d716d0, LogoutA = 0x5d6ae30;  // AKGameMode and children
 constexpr uint32_t GameModesB[] = {0x9063db8, 0x9064808, 0x9293f90}, PreLoginB = 0x5da7170, LoginB = 0x5da2620,
@@ -137,7 +137,7 @@ constexpr int SentLayers[] = {0x4d0, 0x4e0, 0x630, 0x640};  // of WorldDataLayer
 constexpr Slot LayersProcess{0x89af588, VtProcessEvent, 0x37eacd0};
 constexpr uint32_t ChatTag = 0xaade7e0, TextFromString = 0x1254e00, TextToString = 0x1255fd0;
 
-// Fights (Server Scripts). ProcessEvent of players and zombies: the game reports deaths through it.
+// Fights. ProcessEvent of players and zombies: the game reports deaths through it.
 constexpr Slot PickupUse{0x90ff158, 8, 0x5de4b60},
     BonyPickupUse{0x9100a88, 8, 0x5de4b60};  // their interaction interface: used without a named action
 constexpr uint32_t PickupUseBase = 0x300, PickupTapAction = 0x458, PickupHoldAction = 0x460;
@@ -180,7 +180,7 @@ constexpr int LobbyMaps = 0x5d8, MapTitle = 0x60, PreferenceText = 0x398,
               PreferenceShown = 0x3d0;  // UKOptionsMenuWidget_PrivateLobbies: the maps on offer
 constexpr int RootWidget = 0x30 /* UWidgetTree */, WidgetSlot = 0x30 /* UWidget */;
 
-// A match (Progression). The game state of a world, and in it the players, how far it is and what the early ones left.
+// A match. The game state of a world, and in it the players, how far it is and what the early ones left.
 constexpr int WorldMatch = 0x1b0, MatchPlayers = 0x2d8, MatchState = 0x318, MatchPool = 0x428;
 // A player's state: bits (4 alive, 8 extracted, then 4 left early), supplies (then the critical ones), and what the end
 // screen adds to the levels: experience, and supplies, critical ones and credits.

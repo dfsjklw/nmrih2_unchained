@@ -1,19 +1,10 @@
 #pragma once
 
 namespace page::panel {
-static const char* const kNeeded[] = {"CanvasPanel",
-                                      "VerticalBox",
-                                      "HorizontalBox",
-                                      "Overlay",
-                                      "SizeBox",
-                                      "ScaleBox",
-                                      "Image",
-                                      "W_Header_Popup_C",
-                                      "CommonTextBlock",
-                                      "CSS_Inventory_Title_C",
-                                      "CSS_BodyText_C",
-                                      "Default__GameplayStatics",
-                                      "Default__WidgetBlueprintLibrary"};
+static const std::vector<const char*> kNeeded{
+    "CanvasPanel", "VerticalBox", "HorizontalBox", "Overlay", "SizeBox", "ScaleBox", "Image", "W_Header_Popup_C",
+    "CommonTextBlock", "CSS_Inventory_Title_C", "CSS_BodyText_C", "Default__GameplayStatics",
+    "Default__WidgetBlueprintLibrary"};
 
 struct Text {
     void *box, *text;
@@ -33,73 +24,22 @@ static struct {
     ULONGLONG next = 0;
 } w;
 
-static bool Find() {
-    std::map<uint64_t, const char*> want;
-    for (auto* n : kNeeded) want[N(n)] = n;
-    const uint64_t cls = N("Class"), bp = N("WidgetBlueprintGeneratedClass"), bpc = N("BlueprintGeneratedClass"),
-                   material = N("MaterialInstanceConstant"), paper = N("MI_UI_PopUp_NarratorBG"),
-                   fill = N("MI_UI_PopUp_Background");
-    native::Each([&](void* o, char*) {
-        const uint64_t n = native::NameOf(o);
-        if ((n == paper || n == fill) && native::ClassOf(o) == material)
-            w.parts[n == paper ? "MI_UI_PopUp_NarratorBG" : "MI_UI_PopUp_Background"] = o;
-        if (const auto i = want.find(n); i != want.end()) {
-            const uint64_t c = native::ClassOf(o);
-            if (c == cls || c == bp || c == bpc || !strncmp(i->second, "Default__", 9)) w.parts[i->second] = o;
-        }
-        return false;
-    });
-    for (auto* n : kNeeded)
-        if (!w.parts.count(n)) {
-            Log("messages: the game has no %s", n);
-            return false;
-        }
-    return true;
-}
-
-// the page helpers work on their own widgets, so lend them ours
-struct Lend {
-    void *home = g.home, *tree = g.tree, *player = g.player;
-
-    Lend() {
-        std::swap(g.parts, w.parts);
-        g.home = w.player;
-        g.tree = w.tree;
-        g.player = w.player;
-    }
-
-    ~Lend() {
-        std::swap(g.parts, w.parts);
-        g.home = home;
-        g.tree = tree;
-        g.player = player;
-    }
-};
-
 // contents get replaced before it's first drawn
 static bool Build(void* player) {
     w.player = player;
-    if (!Find()) return false;
-    Lend lend;
-    void* made = Make("W_Header_Popup_C");
+    Lend lend(w.parts, nullptr, player);
+    if (!Gather("messages", kNeeded)) return false;
+    void* made = Blank(w.tree);
     if (!made) return false;
-    const uint64_t cls = N("WidgetTree");
-    w.tree = native::Each([&](void* o, char*) { return native::ClassOf(o) == cls && native::Outer(o) == made; });
-    if (!w.tree) return false;
-    g.tree = w.tree;
     void *root = New("CanvasPanel"), *column = New("VerticalBox");
-    w.window = New("Overlay");
     w.said = New("VerticalBox");
-    if (!root || !column || !w.window || !w.said) return false;
+    if (!root || !column || !w.said) return false;
     void* box = New("VerticalBox");
     w.head = Make("W_Header_Popup_C");
     w.list = New("VerticalBox");
     Put(box, w.head);
     Put(box, w.list, {20, 16, 20, 18});
-    Put(w.window, Tint(0, 0, 0, 0.92f));
-    Put(w.window, Tint(0.062f, 0.003f, 0, 1, "MI_UI_PopUp_NarratorBG"));
-    Put(w.window, Tint(0, 0, 0, 0.5f, "MI_UI_PopUp_Background"));
-    Put(w.window, box);
+    w.window = Paper(box, {});
     Show(w.window, false);
     Put(column, Sized(w.window, 420, 0), {}, Left);
     Put(column, w.said, {0, 12, 0, 0}, Left);
@@ -156,12 +96,8 @@ static void FillBox(Text& t, const chat::Hud& want, bool fresh) {
     Ask(t.box, "SetWidthOverride", wide);
     Ask(t.box, "SetHeightOverride", high);
     auto lin = [](uint32_t c) { return std::pow(float(c & 255) / 255, 2.2f); };
-
-    struct {
-        float c[4];
-    } c{{lin(want.rgb >> 16), lin(want.rgb >> 8), lin(want.rgb), t.missing ? 0.f : std::clamp(solid, 0.f, 1.f)}};
-
-    Ask(t.text, "SetColorAndOpacity", c);
+    Paint(t.text, lin(want.rgb >> 16), lin(want.rgb >> 8), lin(want.rgb),
+          t.missing ? 0.f : std::clamp(solid, 0.f, 1.f));
 }
 
 static std::wstring PathOf(const std::wstring& t) {
@@ -301,7 +237,7 @@ static void Tick() {
             return;
         }
     }
-    Lend lend;
+    Lend lend(w.parts, w.tree, w.player);
     Fill();
 }
 }

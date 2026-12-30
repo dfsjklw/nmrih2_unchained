@@ -3,7 +3,9 @@
 
 namespace dedicated {
 static bool g_on;
-static std::mutex& g_lines = *new std::mutex;  // leaked on purpose, the thread below lives till the program ends
+// leaked on purpose, the thread below lives till the program ends
+static std::mutex& g_lines = *new std::mutex;
+static std::condition_variable& g_more = *new std::condition_variable;
 static HANDLE g_out;
 static bool g_terminal;
 static std::string g_waiting;  // own thread: selecting text in a console blocks whoever writes to it
@@ -24,16 +26,18 @@ static void Show(const char* line) {
     s += "\r\n";
     std::lock_guard l(g_lines);
     if (g_waiting.size() < (1 << 20)) g_waiting += s;
+    g_more.notify_one();
 }
 
 static DWORD WINAPI Write(LPVOID) {
-    for (;; Sleep(50)) {
+    for (;;) {
         std::string s;
         {
-            std::lock_guard l(g_lines);
+            std::unique_lock l(g_lines);
+            g_more.wait(l, [] { return !g_waiting.empty(); });
             s.swap(g_waiting);
         }
-        if (!s.empty()) Put(s);
+        Put(s);
     }
 }
 

@@ -2281,7 +2281,10 @@ int wmain(int argc, wchar_t** argv) {
             write(from / L"paks" / L"a_P.pak", "four");
             run(L"..\\paks.zip Pak", L"m");
             id.clear();
-            Check(addon::Paks(dl / L"paks.zip") && !addon::Native(dl / L"paks.zip") && !addon::Paks(dl / L"good.zip"),
+            bool dll = false, paks = false, none = false;
+            addon::Inspect(dl / L"paks.zip", &dll, &paks);
+            addon::Inspect(dl / L"good.zip", &none, &none);
+            Check(paks && !dll && !none,
                   "a pak mod is told apart");
             Check(addon::Install(g_root, dl / L"paks.zip", id).empty() && id == L"pak-mod", "it installs by hand");
             ReadMod(id);
@@ -2370,7 +2373,10 @@ int wmain(int argc, wchar_t** argv) {
             run(L"..\\deep.zip \"My Mod\"", L"m");
             fs::remove_all(dl / L"m" / L"My Mod" / L"sub");
             id.clear();
-            Check(addon::Native(dl / L"core.zip") && !addon::Native(dl / L"good.zip"),
+            bool dll = false, none = false;
+            addon::Inspect(dl / L"core.zip", &dll);
+            addon::Inspect(dl / L"good.zip", &none);
+            Check(dll && !none,
                   "a core mod is told apart before it is installed");
             Check(!addon::Install(g_root, dl / L"deep.zip", id).empty(), "a DLL anywhere else is refused");
             Check(addon::Install(g_root, dl / L"core.zip", id).empty() && id == L"my-mod",

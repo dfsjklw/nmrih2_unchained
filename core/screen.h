@@ -287,9 +287,8 @@ static void AllowNative(Mod& m) {
 
 static void AskNative(Mod& m, Mod& then) {
     Dialog(m.native ? L"C++ MOD" : L"PAK MOD",
-           {m.name, L"", m.native ? L"This mod gets full access to your PC." : L"This mod can carry code we can't check.",
-            L"Only enable it if you trust its author."},
-           L"ENABLE", L"NEVER MIND");
+           {m.name, L"", m.native ? L"This mod gets full access to your PC." : L"This mod can carry code we can't check."},
+           L"ENABLE", L"CANCEL");
     g_ui.yes = [id = m.id, id2 = then.id] {
         Mod *x = needs::Find(id), *y = needs::Find(id2);
         if (x && y) {

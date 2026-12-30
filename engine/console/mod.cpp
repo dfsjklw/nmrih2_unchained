@@ -19,9 +19,6 @@ static std::mutex g_lock;
 static std::wstring g_corner;
 static bool g_dirty;
 static bool g_saveSoon, g_loading, g_skipChar;
-#ifdef _MSC_VER
-#pragma warning(disable : 4100)
-#endif
 static char* Base() {
     static char* b = reinterpret_cast<char*>(GetModuleHandleW(nullptr));
     return Unchained_Image ? Unchained_Image : b;
@@ -556,13 +553,8 @@ static void Publish() {
 }
 
 static DWORD WINAPI Window(void*) {
-    HWND game = nullptr;
-    while (!(game = overlay::GameWindow())) Sleep(500);
-    RECT r{};
-    for (int i = 0; i < 100 && (!GetClientRect(game, &r) || r.bottom < 100); ++i) Sleep(200);
-    const int width = r.bottom > 0 ? std::clamp(int(1080. * r.right / r.bottom), 800, 4000) : 1920;
     overlay::Run(
-        game, L"UnchainedConsole", width,
+        L"UnchainedConsole",
         [] {
             std::lock_guard l(g_lock);
             return !g_corner.empty();
@@ -571,7 +563,7 @@ static DWORD WINAPI Window(void*) {
             std::lock_guard l(g_lock);
             return std::exchange(g_dirty, false);
         },
-        [width](Gdiplus::Graphics& g) {
+        [](Gdiplus::Graphics& g, int width) {
             std::wstring t;
             {
                 std::lock_guard l(g_lock);

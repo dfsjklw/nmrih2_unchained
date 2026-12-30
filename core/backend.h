@@ -3,6 +3,7 @@
 #pragma once
 #include "local_service.h"
 #include "save_file.h"
+#include <condition_variable>
 #include <ctime>
 #include <random>
 #include <map>
@@ -291,23 +292,18 @@ protected:
     }
 
     void NextLogin(int guest) {
-        for (;;) {
-            {
-                std::lock_guard l(lock_);
-                if (login_ < 0 || GetTickCount64() > loginUntil_) {
-                    login_ = guest;
-                    loginUntil_ = GetTickCount64() + 5000;
-                    return;
-                }
-            }
-            Sleep(10);
-        }
+        std::unique_lock l(lock_);
+        for (ULONGLONG t; login_ >= 0 && (t = GetTickCount64()) <= loginUntil_;)
+            loggedIn_.wait_for(l, std::chrono::milliseconds(loginUntil_ - t + 1));
+        login_ = guest;
+        loginUntil_ = GetTickCount64() + 5000;
     }
 
     bool ForGuest(const std::string& call, const Value& q, Value& answer) {
         const auto guest = guests_.find(GetTickCount64() <= loginUntil_ ? login_ : -1);
         if (call == "getcharacterstatistics") {
             login_ = -1;
+            loggedIn_.notify_all();
             for (auto& g : guests_)
                 if (Str(g.second["character"], "CharacterId") == Str(q, "CharacterId")) {
                     answer = Obj({{"CharacterStatistics", g.second["character"]["stats"]}});
@@ -1064,6 +1060,7 @@ protected:
     static constexpr const char* kNotHere = "not here";
 
     std::mutex lock_;
+    std::condition_variable loggedIn_;
     Cloud cloud_ = Cloud::Wait;
     bool unsent_ = false;
     Value tables_, save_;
