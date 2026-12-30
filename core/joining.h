@@ -518,7 +518,7 @@ static void JoinChosen(bool agreed) {
         return;
     }
     net::Address a = k.a;
-    a.direct = k.direct && s.direct;
+    a.direct = k.direct && Ini(MainIni(), L"LocalServer", L"RelayOnly") != L"1";
     if (!p.fetch.empty()) {
         if (Agreed(k.info) != Agreed(g_ui.chosen)) {
             Dialog(lang::T(L"dlg.cannot_join", L"CANNOT JOIN"),

@@ -1416,16 +1416,14 @@ int wmain(int argc, wchar_t** argv) {
         g_ui.s.hostPassword = L"pw";
         Check(g_ui.s.viaSteam && !g_ui.s.open, "Steam networking is on and client mods are off by default");
         Check(!g_ui.s.direct, "direct connections are off by default");
-        Click(ui::Direct);
-        Check(g_ui.s.direct && Ini(MainIni(), L"LocalServer", L"DirectConnection") == L"1", "and can be allowed");
-        Click(ui::Direct);
-        Check(!g_ui.s.direct && Ini(MainIni(), L"LocalServer", L"DirectConnection") == L"0", "and taken back");
-        Click(ui::HostSteam);
-        Check(!g_ui.s.viaSteam && Ini(MainIni(), L"LocalServer", L"SteamNetworking") == L"0", "and can change");
+        Click(ui::HostDirect);
+        Check(g_ui.s.direct && Ini(MainIni(), L"LocalServer", L"DirectConnections") == L"1", "and can be allowed");
+        Click(ui::HostDirect);
+        Check(!g_ui.s.direct && Ini(MainIni(), L"LocalServer", L"DirectConnections") == L"0", "and taken back");
+        g_ui.s.viaSteam = false;
         Click(ui::HostStart);
         Check(!g_host.viaSteam && log("Steam networking is off"), "a server by address only");
-        Click(ui::HostSteam);
-        Check(g_ui.s.viaSteam && Ini(MainIni(), L"LocalServer", L"SteamNetworking") == L"1", "and back on");
+        g_ui.s.viaSteam = true;
         Check(g_host.running && g_url.find("?listen?DifficultyOverride=1?MaxPlayers=8") != std::string::npos,
               "hosting opens the map for others");
         Check(g_autoHost && g_autoTries == 1, "and opens it again if the title screen comes back");

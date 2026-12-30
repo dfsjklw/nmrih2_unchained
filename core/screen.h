@@ -145,7 +145,7 @@ static void LoadUi() {
     s.open = Ini(MainIni(), L"LocalServer", L"ClientMods", L"0") == L"1";
     s.asList = Ini(MainIni(), L"LocalServer", L"MapList", L"0") == L"1";
     s.viaSteam = Ini(MainIni(), L"LocalServer", L"SteamNetworking", L"1") != L"0";
-    s.direct = Ini(MainIni(), L"LocalServer", L"DirectConnection", L"0") == L"1";
+    s.direct = Ini(MainIni(), L"LocalServer", L"DirectConnections", L"0") == L"1";
     s.maxPlayers = std::clamp(int(Num(Ini(MainIni(), L"LocalServer", L"MaxPlayers"), 8)), 2, 16);
 }
 
@@ -542,13 +542,9 @@ static void Click(int id) {
                 s.asList = id == ui::HostList;
                 save(L"MapList", s.asList ? L"1" : L"0");
                 break;
-            case ui::HostSteam:
-                s.viaSteam = !s.viaSteam;
-                save(L"SteamNetworking", s.viaSteam ? L"1" : L"0");
-                break;
-            case ui::Direct:
+            case ui::HostDirect:
                 s.direct = !s.direct;
-                save(L"DirectConnection", s.direct ? L"1" : L"0");
+                save(L"DirectConnections", s.direct ? L"1" : L"0");
                 break;
             case ui::HostLess:
             case ui::HostMore:
