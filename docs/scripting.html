@@ -133,7 +133,7 @@ Off(name, fn) -> boolean :: Stops calling fn for that event.
 "client_message" :: A client script of e.player sent e.text. Players can forge it, so check the content. :: s
 "message" :: The server sent e.text with Player:Send or SendToAll. :: c
 "settings_changed" :: Somebody changed a setting. Read yours again.
-"frame" :: Fires before each movement step of the player at this computer. e.dt is the time in seconds.
+"frame" :: Fires on every frame of the game, menus included. e.dt is the real time in seconds. Multiply it by GetTimeScale() for things that follow the speed of the game.
 "player_move" :: Fires on each step of walking or falling. Set m.velocity and return true to replace the game's movement. Also has m.id, .mine, .dt, .ground, .landed, .jump, .duck, .speed, .wish, .forward and .side.
 	On("player_move", function(m)
 	    if not m.ground then
@@ -516,6 +516,7 @@ SetMemory(name, on) :: Sets one of the flags that quests wait for. :: s
 PlaySubtitle(name)
 SetDamageScale(who, scale) :: Scales the damage "zombies" or "players" take. :: s
 SetTimeScale(speed) -> boolean :: Sets the game speed, from 0.1 to 5. :: s
+GetTimeScale() -> number :: Returns the game speed. 1 is normal.
 SetGravity(amount) :: Sets the gravity players fall with. Use it with player_move. nil restores the game's own.
 SetAutoJump(on) :: Repeats the jump while the player holds the key.
 GetFog() -> number or nil

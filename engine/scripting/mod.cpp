@@ -531,11 +531,6 @@ bool Event(int event, intptr_t arg) {
             break;
         }
         case UC_FRAME:
-            if (g_host && !g_busy) {
-                Walks();
-                if (g_wantFrame) g_engine.Frame(*reinterpret_cast<const float*>(arg));
-            }
-            Paced();
             models::Menu(*reinterpret_cast<const float*>(arg));
             break;
         case UC_KEY:

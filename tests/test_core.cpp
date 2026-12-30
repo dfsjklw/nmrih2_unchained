@@ -11,11 +11,14 @@ static void Check(bool ok, const char* what) {
     g_fail += !ok;
 }
 
+static void FakeTick(void*, float, bool) {}
+
 static void Pump(int ms) {
     const ULONGLONG end = GetTickCount64() + ms;
     MSG m;
     while (GetTickCount64() < end) {
         while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
+        At<void (*)(void*, float, bool)>(Base(), off::EngineTick.vtable + off::EngineTick.offset)(nullptr, 0.005f, false);
         Sleep(5);
     }
 }
@@ -488,13 +491,14 @@ int wmain(int argc, wchar_t** argv) {
         static_cast<char*>(VirtualAlloc(nullptr, off::SizeOfImage, MEM_RESERVE, PAGE_NOACCESS));
     for (auto* s : {&off::DamageTick,    &off::PlayerEvents,   &off::ZombieEvents,  &off::GetGravityZ,
                     &off::DoJump,        &off::CalcVelocity,   &off::GetAirControl, &off::ControlledCharacterMove,
-                    &off::Jump,          &off::StopJumping,    &off::HintConstruct, &off::SendChat,
+                    &off::EngineTick,    &off::Jump,           &off::StopJumping,    &off::HintConstruct, &off::SendChat,
                     &off::DeployClicked, &off::ClearClicked,   &off::WeaponTrace,   &off::MeleeTraceBegin,
                     &off::ItemEffect,    &off::HealthEffect,   &off::HealthCurrent, &off::HealthBase,
                     &off::StaminaEffect, &off::StaminaCurrent, &off::StaminaBase})
         SlotAt(*s);
     Stub(off::CalcVelocity.expected, (void*)FakeCalc);
     Stub(off::ControlledCharacterMove.expected, (void*)FakeMove);
+    Stub(off::EngineTick.expected, (void*)FakeTick);
     Stub(off::WorldFromContext, (void*)FakeWorld);
     Stub(off::WeaponTrace.expected, (void*)FakeMove);
     Stub(off::MeleeTraceBegin.expected, (void*)FakeMove);

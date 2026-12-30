@@ -20,6 +20,7 @@ constexpr Slot GetAirControl{MoveVt, 0x7f0, 0x5b80a20};
 constexpr Slot ControlledCharacterMove{MoveVt, 0x820, 0x3a24440};
 constexpr Slot PerformMovement{MoveVt, 0xa30,
                                0x5b8f100};  // every step of a player, on their PC and again on the server
+constexpr Slot EngineTick{0x9044dd0, 0x2f0, 0x3c29920};  // UGameEngine::Tick(float, bool), of GEngine: once a frame
 constexpr Slot Jump{CharVt, 0x8f0, 0x39b48c0};
 constexpr Slot StopJumping{CharVt, 0x8f8, 0x39c37c0};
 // UKGameplayChatComponent::SendMessage(const FString&)
