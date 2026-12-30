@@ -391,6 +391,46 @@ static void Entities() {
     }
     {
         Toy t;
+        t.p.feet = {-60, 0, -64};
+        t.p.look = {1, 0, 0};
+        const int b = t.Add({{"classname", "item_inventory_box"},
+                             {"targetname", "b"},
+                             {"spawnempty", "1"},
+                             {"onplayertakeitem", "c,Add,1,0,-1"}},
+                            {}, box);
+        t.Add({{"classname", "math_counter"}, {"targetname", "c"}, {"max", "1"}, {"onhitmax", "z,Kill,,0,-1"}});
+        const int z = t.Add({{"classname", "func_brush"}, {"targetname", "z"}}, {0, 500, 0}, box);
+        t.Add({{"classname", "logic_auto"},
+               {"onmapspawn", "b,AddItem,fa_870,0,-1"},
+               {"onmapspawn", "b,AddItem,item_pills,0,-1"},
+               {"onmapspawn", "b,AddItem,item_pills,0,-1"}});
+        t.Go(0.2);
+        std::vector<int> shown;
+        std::vector<std::string> got;
+        t.g->box = [&](int, int i) { shown.push_back(i); return i >= 0; };
+        t.g->give = [&](int, const std::string& c) { got.push_back(c); return true; };
+        const auto tap = [&] { t.p.use = true; t.Go(0.05); t.p.use = false; };
+        t.g->Pick(0, "fa_870");
+        tap();
+        t.Go(0.1);
+        Check(shown == std::vector{b} && got.empty(), "a box shows what is in it and hands out nothing by itself");
+        t.g->Pick(0, "item_pills");
+        t.g->Pick(0, "me_crowbar");
+        t.Go(0.1);
+        Check(got == std::vector<std::string>{"item_pills"} && shown.size() == 2 && t.g->st[b].goods.size() == 2,
+              "you get what you pick, once, and only if it is there");
+        Check(!t.g->Visible(z), "and the map hears of it");
+        tap();
+        t.Go(1);
+        Check(shown.back() == -1, "E closes it");
+        tap();
+        t.p.feet = {-300, 0, -64};
+        t.Go(0.1);
+        t.g->Pick(0, "fa_870");
+        Check(shown.back() == -1 && got.size() == 1, "so does walking off");
+    }
+    {
+        Toy t;
         t.p.feet = {-80, 0, -64};
         t.p.look = {1, 0, 0};
         const int b = t.Add({{"classname", "func_breakable"}, {"health", "50"}, {"onbreak", "c,Add,1,0,-1"}}, {}, box);
