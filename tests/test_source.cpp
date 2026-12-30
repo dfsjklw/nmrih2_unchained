@@ -490,6 +490,14 @@ int wmain(int argc, wchar_t** argv) {
                 }
                 printf("     from %d starts %d%% of the map's parts are drawn\n", spots, of ? shown * 100 / of : 0);
                 Check(!blind, "you see the place you stand in");
+                int lost = 0;
+                for (auto& e : S.entities)
+                    if (e.part >= 0 && S.clusterAt(e.origin) >= 0) {
+                        std::vector<uint64_t> in;
+                        S.clustersIn(e.origin, e.origin, in);
+                        lost += in.empty();
+                    }
+                Check(!lost, "things know where they are, to be hidden");
             }
             for (auto* l : {&S.textures, &S.pages})
                 for (auto& q : *l)
