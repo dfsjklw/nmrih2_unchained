@@ -22,7 +22,7 @@ You need the game on Steam, Steam running, and the [.NET 10 Desktop Runtime](htt
 1. Unpack the zip into a new folder, outside the game's folder
 2. Run `NMRiH2 Unchained.exe`
 
-The key left of 1 opens the console. While you host, `lua print(GetMap())` runs a line of Luau there.
+The key left of 1 opens the console.
 
 ## Updating
 
