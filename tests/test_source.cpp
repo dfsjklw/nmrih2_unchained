@@ -390,6 +390,62 @@ static void Entities() {
         Check(t.Count(Act::Npc) == 1, "zombies ask for a body");
     }
     {
+        const auto zone = [](Toy& t, const char* name, const char* density, F3 at) {
+            return t.Add({{"classname", "func_zombie_spawn"}, {"targetname", name}, {"spawn_density", density}}, at, {250, 250, 4});
+        };
+        const auto alive = [](Toy& t, int maker) {
+            int n = 0;
+            for (auto& s : t.g->st) n += s.alive && s.kind == Game::Npc && s.maker == maker;
+            return n;
+        };
+        Toy t;
+        t.p.feet = {-900, 0, 0};
+        const int near1 = zone(t, "near", "1", {0, 0, 40}), off = zone(t, "off", "1", {0, 600, 40}),
+                  away = zone(t, "away", "1", {9000, 0, 40});
+        t.Add({{"classname", "overlord_zombie_helper"}, {"targetname", "helper"}});
+        t.Add({{"classname", "func_no_zombie_spawn"}}, {0, 600, 0}, {300, 300, 60});
+        for (int k = 0; k < 60; ++k) t.Add({{"classname", "npc_nmrih_shamblerzombie"}}, {-5000, float(k * 60), 0});
+        t.Go(0);
+        t.g->floor = [](F3 p, float) { return p.z; };
+        t.Go(20);
+        Check(alive(t, near1) == 7, "zones over the floor fill up next to placed zombies");
+        Check(!alive(t, away) && !alive(t, off), "zones stay empty far away and where spawning is barred");
+        const int before = alive(t, near1);
+        for (int k = int(t.g->st.size()) - 1; k >= 0; --k)
+            if (t.g->st[k].alive && t.g->st[k].maker == near1) {
+                t.g->Died(k);
+                break;
+            }
+        t.Go(5);
+        Check(alive(t, near1) == before - 1, "killed ones stay dead in small rooms");
+        t.g->Input("helper", "InputSpawn", "6");
+        t.Go(12);
+        Check(alive(t, -1) == 66, "the helper spawns on command");
+    }
+    {
+        Toy t;
+        t.p.feet = far1;
+        const auto maker = [&](const char* flags, F3 at) {
+            return t.Add({{"classname", "npc_template_maker"}, {"templatename", "body"}, {"spawnflags", flags}, {"spawnfrequency", "1"},
+                          {"maxnpccount", "2"}, {"maxlivechildren", "4"}, {"radius", "256"}}, at);
+        };
+        t.Add({{"classname", "npc_nmrih_runnerzombie"}, {"targetname", "body"}, {"spawnflags", "2048"}});
+        const int some = maker("16", {0, 0, 0}), endless = maker("304", {3000, 0, 0});
+        t.Go(0);
+        t.g->floor = [](F3 p, float) { return p.z; };
+        t.Go(1);
+        bool there = false;
+        for (auto& a : t.acts) there |= a.what == Act::Npc && Len(a.at) < 1;
+        Check(there, "makers start at once and ignore their radius without the flag");
+        for (int k = 0; k < 10; ++k) {
+            t.Go(1);
+            for (size_t n = 0; n < t.g->st.size(); ++n)
+                if (t.g->st[n].alive && t.g->st[n].maker == some) t.g->Moved(int(n), {0, 500.f + k * 100, 0});
+        }
+        Check(t.g->st[some].count == 2 && t.g->st[some].full, "makers stop when they are used up");
+        Check(t.g->st[endless].count == 4 && !t.g->st[endless].full, "endless makers keep their living ones up");
+    }
+    {
         Toy t;  // the manhole in nmo_anxiety: a hole 40 wide in ground at 0
         t.s.lo = {-2000, -2000, -2000};
         const auto lid = [&](const char* name, const char* flags, F3 at) {
