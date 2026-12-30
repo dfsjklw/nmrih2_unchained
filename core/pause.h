@@ -50,7 +50,7 @@ static void Extend(void* popup, void* row, void* pc) {
         if (!b) return;
         Ask(b, "SetStyle", At<void*>(like, off::ButtonStyle));
         Ask(b, "SetMinDimensions", At<int>(like, off::ButtonSize), At<int>(like, off::ButtonSize + 4));
-        Say(b, "SetButtonText", ban ? L"BAN" : L"KICK");
+        Say(b, "SetButtonText", ban ? lang::T(L"servers.btn.ban", L"BAN") : lang::T(L"servers.btn.kick", L"KICK"));
         Put(list, b);
         w.buttons.push_back({{}, ban, player});
         w.buttons.back().widget = b;

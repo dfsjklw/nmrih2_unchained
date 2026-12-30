@@ -44,6 +44,7 @@ The key left of 1 opens the console.
   [Responders]
   SteamCloud=0
   ```
+- The SERVERS and MODS menus use the game's language. So far that covers English and Simplified Chinese
 
 
 ## Servers

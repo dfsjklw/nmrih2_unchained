@@ -24,6 +24,7 @@
 #include "../sdk/game.h"
 #include "../engine/bridge.h"
 #include "picture.h"
+#include "lang.h"
 #include "ui.h"
 #include "chat.h"
 
@@ -125,7 +126,13 @@ struct Mod {
     std::vector<Setting> settings;
     uint64_t stamp = 0;
     std::function<bool(int, intptr_t)> event;
+    lang::Table words;  // its own translation. for the screen only: logs and other players get the original
 
+    const std::wstring& In(const std::wstring& key, const std::wstring& english) const {
+        return lang::Find(words, key, english);
+    }
+
+    const std::wstring& Title() const { return In(L"mod.name", name); }
     bool Guarded() const { return native || !paks.empty(); }  // runs code we can't check: by hand only, never synced
 };
 
@@ -244,7 +251,6 @@ static std::string g_map;
 static bool OpenMap(const std::wstring& map);
 static std::map<std::string, std::string> g_notes;
 
-static std::wstring Wide(const std::string& s);
 static std::string Utf8(const std::wstring& w);
 
 static bool ApiOpenMap(void*, const char* path) { return OpenMap(Wide(path)); }
@@ -653,6 +659,7 @@ static void ReadMod(const std::wstring& id, const std::wstring& dir = {}) {
         m.settings.push_back(t);
     }
     if (PathFileExistsW((m.dir + L"\\thumbnail.png").c_str())) m.thumb = m.dir + L"\\thumbnail.png";
+    m.words = lang::Read(m.dir);
     ReadSettings(m);
     g_mods.push_back(std::move(m));
 }

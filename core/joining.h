@@ -13,7 +13,9 @@ static struct {
     int again = 0;
 } g_session;
 
-static std::wstring Shown(const Setting& t, double v) { return t.isBool ? v != 0 ? L"On" : L"Off" : Wide(Number(v)); }
+static std::wstring Shown(const Setting& t, double v) {
+    return t.isBool ? v != 0 ? lang::T(L"sync.on", L"On") : lang::T(L"sync.off", L"Off") : Wide(Number(v));
+}
 
 static std::wstring Size(uint64_t n) {
     wchar_t b[32];
@@ -79,15 +81,19 @@ static Plan Compare(const net::Info& i) {
                                 (w.url.empty() ? L"" : L"   " + Wide(w.url)));
             std::wstring from = Wide(w.url);
             if (from.starts_with(L"https://")) from = from.substr(8, from.find(L'/', 8) - 8);
-            if (from.empty()) from = other ? L"Outdated" : m && m->Guarded() && !m->allowed ? L"Not allowed" : L"Missing";
+            if (from.empty())
+                from = other                              ? lang::T(L"sync.outdated", L"Outdated")
+                       : m && m->Guarded() && !m->allowed ? lang::T(L"sync.not_allowed", L"Not allowed")
+                                                          : lang::T(L"sync.missing", L"Missing");
             p.core.push_back({Wide(w.name), (other ? m->version + L" > " : L"") + Wide(w.version), from,
                               m ? m->id : L"", m ? m->thumb : L"", true});
             continue;
         }
-        if (m->Guarded()) p.core.push_back({m->name, m->version, L"Installed", m->id, m->thumb});
+        if (m->Guarded())
+            p.core.push_back({m->Title(), m->version, lang::T(L"sync.installed", L"Installed"), m->id, m->thumb});
         if (!m->enabled) {
-            p.on.push_back(m->name);
-            p.enable.push_back({m->name, m->version, L"", m->id, m->thumb});
+            p.on.push_back(m->Title());
+            p.enable.push_back({m->Title(), m->version, L"", m->id, m->thumb});
         }
         if (m->side == Mod::Both)
             for (auto& s : w.settings)
@@ -96,21 +102,23 @@ static Plan Compare(const net::Info& i) {
                         const double to = std::clamp(Num(Wide(s.second), t.def), t.min, t.max);
                         if (Number(to) != Number(t.value)) {
                             ++p.values;
-                            p.change.push_back({t.label, m->name, Shown(t, t.value) + L" > " + Shown(t, to)});
+                            p.change.push_back({m->In(L"setting." + t.key + L".label", t.label), m->Title(),
+                                                Shown(t, t.value) + L" > " + Shown(t, to)});
                         }
                     }
     }
     for (auto& m : g_mods)
         if (Synced(m) && m.enabled && !Stays(i, m) &&
             std::none_of(i.mods.begin(), i.mods.end(), [&](auto& w) { return w.id == Utf8(m.id); })) {
-            p.off.push_back(m.name);
-            p.disable.push_back({m.name, m.version, L"", m.id, m.thumb});
+            p.off.push_back(m.Title());
+            p.disable.push_back({m.Title(), m.version, L"", m.id, m.thumb});
         }
     for (auto& m : g_mods)  // switching these off does nothing till a restart
         if (m.mounted && !Stays(i, m) &&
             std::none_of(i.mods.begin(), i.mods.end(), [&](auto& w) { return w.id == Utf8(m.id); })) {
-            p.missing.push_back(m.name + L": switch it off and restart");
-            p.core.push_back({m.name, m.version, L"Switch off, restart", m.id, m.thumb, true});
+            p.missing.push_back(m.Title() + L": " + lang::T(L"sync.switch_off", L"switch it off and restart"));
+            p.core.push_back(
+                {m.Title(), m.version, lang::T(L"sync.switch_off_short", L"Switch off, restart"), m.id, m.thumb, true});
         }
     return p;
 }
@@ -263,8 +271,8 @@ static void StopDownload() {
     g_ui.down.reset();
 }
 
-static void Dialog(std::wstring title, std::vector<std::wstring> lines, std::wstring yes = {},
-                   std::wstring no = L"OK") {
+static void Dialog(std::wstring title, std::vector<std::wstring> lines, std::wstring yes = {}, std::wstring no = {}) {
+    if (no.empty()) no = lang::T(L"dlg.btn.ok", L"OK");
     auto& s = g_ui.s;
     StopDownload();
     g_ui.yes = nullptr;
@@ -320,7 +328,8 @@ static void Enter(net::Address at, std::string password, net::Info theirs) {
     uint32_t handle = 0;
     const std::string ticket = steam::Ticket(handle);
     if (!me || ticket.empty()) {
-        Dialog(L"CANNOT JOIN", {L"Steam is not running."});
+        Dialog(lang::T(L"dlg.cannot_join", L"CANNOT JOIN"),
+               {lang::T(L"dlg.steam_not_running", L"Steam is not running.")});
         return;
     }
     net::Join j;
@@ -340,7 +349,7 @@ static void Enter(net::Address at, std::string password, net::Info theirs) {
             j.hashes[w.id] = w.hash;
         }
     const int job = ++g_ui.job;
-    g_ui.s.status = L"Joining...";
+    g_ui.s.status = lang::T(L"servers.status.joining", L"Joining...");
     g_menuDirty = true;
     Background([=] {
         net::Client c;
@@ -372,7 +381,7 @@ static void Enter(net::Address at, std::string password, net::Info theirs) {
                     return;
                 }
                 EndSession("could not join");
-                Dialog(L"CANNOT JOIN", Fold(Wide(error)));
+                Dialog(lang::T(L"dlg.cannot_join", L"CANNOT JOIN"), Fold(lang::Error(Wide(error))));
                 return;
             }
             if (g_session.on) {
@@ -399,7 +408,7 @@ static void Enter(net::Address at, std::string password, net::Info theirs) {
 
 static void Download(net::Address at, std::string password, net::Info theirs, std::vector<net::ModInfo> mods,
                      uint64_t bytes) {
-    Dialog(L"DOWNLOADING", {L"..."}, {}, L"CANCEL");
+    Dialog(lang::T(L"dlg.downloading", L"DOWNLOADING"), {L"..."}, {}, lang::T(L"servers.btn.cancel", L"CANCEL"));
     const auto now = g_ui.down = std::make_shared<share::Progress>();
     now->total = bytes;
     Log("downloading %d mods, %.1f MB", int(mods.size()), double(bytes) / 1048576);
@@ -435,7 +444,7 @@ static void Download(net::Address at, std::string password, net::Info theirs, st
             if (why.empty())
                 Enter(at, password, theirs);
             else if (why != "cancelled")
-                Dialog(L"CANNOT JOIN", Fold(Wide(why)));
+                Dialog(lang::T(L"dlg.cannot_join", L"CANNOT JOIN"), Fold(lang::Error(Wide(why))));
         });
     });
 }
@@ -468,7 +477,7 @@ static void DownloadTick() {
         at = now;
     }
     const std::wstring line =
-        d.waiting ? L"Waiting"
+        d.waiting ? lang::T(L"dlg.waiting", L"Waiting")
                   : Size(d.done) + L" / " + Size(d.total) + (rate > 0 ? L"    " + Size(uint64_t(rate)) + L"/s" : L"");
     if (g_ui.s.dialog != std::vector<std::wstring>{line}) {
         g_ui.s.dialog = {line};
@@ -488,8 +497,8 @@ static void JoinChosen(bool agreed) {
         std::vector<std::wstring> l;
         for (size_t i = 0; i < p.missing.size() && i < 10; ++i) l.push_back(p.missing[i]);
         l.push_back(L"");
-        l.push_back(L"Only install mods you trust.");
-        Dialog(L"MODS MISSING", l);
+        l.push_back(lang::T(L"dlg.trust_warn", L"Only install mods you trust."));
+        Dialog(lang::T(L"dlg.mods_missing", L"MODS MISSING"), l);
         g_ui.plan = p;
         g_ui.syncing = true;
         return;
@@ -498,16 +507,20 @@ static void JoinChosen(bool agreed) {
         std::vector<std::wstring> l;
         for (size_t i = 0; i < p.on.size() && i < 8; ++i) l.push_back(L"+ " + p.on[i]);
         for (size_t i = 0; i < p.off.size() && i < 8; ++i) l.push_back(L"- " + p.off[i]);
-        if (p.values) l.push_back(L"~ " + std::to_wstring(p.values) + (p.values == 1 ? L" setting" : L" settings"));
+        if (p.values)
+            l.push_back(L"~ " + std::to_wstring(p.values) + L" " +
+                        (p.values == 1 ? lang::T(L"dlg.setting", L"setting") : lang::T(L"dlg.settings", L"settings")));
         g_ui.chosen = k.info;
-        Dialog(L"SYNC MODS", l, L"SYNC & JOIN", L"CANCEL");
+        Dialog(lang::T(L"dlg.sync_mods", L"SYNC MODS"), l, lang::T(L"servers.btn.sync_join", L"SYNC & JOIN"),
+               lang::T(L"servers.btn.cancel", L"CANCEL"));
         g_ui.plan = p;
         g_ui.syncing = true;
         return;
     }
     if (!p.fetch.empty()) {
         if (Agreed(k.info) != Agreed(g_ui.chosen)) {
-            Dialog(L"CANNOT JOIN", {L"Server settings changed, retry"});
+            Dialog(lang::T(L"dlg.cannot_join", L"CANNOT JOIN"),
+                   {lang::T(L"dlg.settings_changed", L"Server settings changed, retry")});
             AskServer(k.a);
             return;
         }
@@ -550,13 +563,13 @@ static void SessionTick() {
         if (now < next || AtTitle() || !ApiPlayer(&c, &m) || At<uint8_t>(c, off::LocalRole) != 2) return;
         next = now + 3000;
         if (void* pc = At<void*>(c, off::PawnController)) {
-            const FTextValue t(L"You left the server");
+            const FTextValue t(lang::T(L"servers.status.left", L"You left the server"));
             Slot<void (*)(void*, const FTextValue*)>(pc, off::VtReturnToMenu)(pc, &t);
         }
         return;
     }
     if (!g_session.played && g_ui.s.status.empty() && AtTitle()) {
-        g_ui.s.status = L"Connecting...";
+        g_ui.s.status = lang::T(L"servers.status.connecting", L"Connecting...");
         g_menuDirty = true;
     }
     if (ApiPlayer(&c, &m)) {

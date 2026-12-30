@@ -36,7 +36,7 @@ static void Tick() {
         return FromF(reinterpret_cast<const FString*>(k.b + 0x18)) == L"HostQuit";
     });
     if (!line) return;
-    page::Say(line, "SetText", g_text);
+    page::Say(line, "SetText", lang::Error(g_text));
     Log("sent home: %s", Narrow(g_text).c_str());
     g_text.clear();
 }

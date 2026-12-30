@@ -164,7 +164,7 @@ static void UpdateState() {
             s.canJoin = !g_session.on && !k.part;
             s.needsPassword = k.info.password;
             for (auto& m : k.info.mods) s.serverMods.push_back(Wide(m.name) + L" " + Wide(m.version));
-            if (k.info.mods.empty()) s.serverMods.push_back(L"None");
+            if (k.info.mods.empty()) s.serverMods.push_back(lang::T(L"servers.no_mods", L"None"));
         }
     }
 }
@@ -179,17 +179,17 @@ static void SetEnabled(Mod& m, bool on) {
 static void Switch(Mod& m, bool on);
 
 static void InstallMod(const addon::fs::path& zip, bool native, bool pak) {
-    Dialog(L"INSTALL MOD",
+    Dialog(lang::T(L"dlg.install_mod", L"INSTALL MOD"),
            {zip.stem().wstring(), L"",
-            native ? L"This mod gets full access to your PC."
-            : pak  ? L"This mod can carry code we can't check."
-                   : L"Only install mods you trust."},
-           L"INSTALL", L"CANCEL");
+            native ? lang::T(L"dlg.native_warn", L"This mod gets full access to your PC.")
+            : pak  ? lang::T(L"dlg.pak_warn", L"This mod can carry code we can't check.")
+                   : lang::T(L"dlg.trust_warn", L"Only install mods you trust.")},
+           lang::T(L"dlg.btn.install", L"INSTALL"), lang::T(L"servers.btn.cancel", L"CANCEL"));
     g_ui.yes = [zip] {
         static bool busy;
         if (busy) return;
         busy = true;
-        g_ui.s.modStatus = L"Installing...";
+        g_ui.s.modStatus = lang::T(L"mods.status.installing", L"Installing...");
         Background([zip, root = g_root] {
             std::wstring id;
             const auto why = addon::Install(root, zip, id);
@@ -199,7 +199,7 @@ static void InstallMod(const addon::fs::path& zip, bool native, bool pak) {
                 g_menuDirty = true;
                 if (id.empty()) {
                     Log("install: %s", Narrow(why).c_str());
-                    t.modStatus = why;
+                    t.modStatus = lang::Error(why);
                     return;
                 }
                 Log("installed %s", Narrow(id).c_str());
@@ -207,7 +207,7 @@ static void InstallMod(const addon::fs::path& zip, bool native, bool pak) {
                 WritePrivateProfileStringW(L"Remove", id.c_str(), nullptr, MainIni().c_str());
                 auto it = std::find_if(g_mods.begin(), g_mods.end(), [&](auto& m) { return m.id == id; });
                 if (it != g_mods.end() && it->loaded)
-                    t.modStatus = L"Restart to update";
+                    t.modStatus = lang::T(L"mods.status.restart_update", L"Restart to update");
                 else {
                     if (it != g_mods.end())
                         g_mods.erase(it);
@@ -239,7 +239,7 @@ static void PickMod() {
             open = false;
             if (zip.empty() || g_session.on) return;
             g_menuDirty = true;
-            g_ui.s.modStatus = why;
+            g_ui.s.modStatus = lang::Error(why);
             if (why.empty()) InstallMod(zip, native, pak);
         });
     });
@@ -286,9 +286,11 @@ static void AllowNative(Mod& m) {
 }
 
 static void AskNative(Mod& m, Mod& then) {
-    Dialog(m.native ? L"C++ MOD" : L"PAK MOD",
-           {m.name, L"", m.native ? L"This mod gets full access to your PC." : L"This mod can carry code we can't check."},
-           L"ENABLE", L"CANCEL");
+    Dialog(m.native ? lang::T(L"dlg.cpp_mod", L"C++ MOD") : lang::T(L"dlg.pak_mod", L"PAK MOD"),
+           {m.Title(), L"",
+            m.native ? lang::T(L"dlg.native_warn", L"This mod gets full access to your PC.")
+                     : lang::T(L"dlg.pak_warn", L"This mod can carry code we can't check.")},
+           lang::T(L"dlg.btn.enable", L"ENABLE"), lang::T(L"servers.btn.cancel", L"CANCEL"));
     g_ui.yes = [id = m.id, id2 = then.id] {
         Mod *x = needs::Find(id), *y = needs::Find(id2);
         if (x && y) {
@@ -328,10 +330,11 @@ static void Switch(Mod& m, bool on) {
     if (!off.empty()) {
         std::vector<std::wstring> names, ids;
         for (auto* x : off) {
-            names.push_back(x->name);
+            names.push_back(x->Title());
             ids.push_back(x->id);
         }
-        Dialog(L"CONFLICTING MODS", names, L"SWITCH OFF", L"CANCEL");
+        Dialog(lang::T(L"dlg.conflicting_mods", L"CONFLICTING MODS"), names,
+               lang::T(L"dlg.btn.switch_off", L"SWITCH OFF"), lang::T(L"servers.btn.cancel", L"CANCEL"));
         g_ui.yes = [ids, id = m.id] {
             for (auto i = ids.rbegin(); i != ids.rend(); ++i)
                 if (Mod* x = needs::Find(*i); x && x->enabled) Switch(*x, false);
@@ -366,7 +369,9 @@ static void MoveMod(const std::wstring& id, int to) {
         if (m.id == id) g_ui.s.mod = n - 1;
     }
     g_mainStamp = Stamp(MainIni());
-    g_ui.s.modStatus = natives() == was ? L"" : L"Restart to apply";  // the dlls are already in place
+    g_ui.s.modStatus =
+        natives() == was ? L""
+                         : lang::T(L"mods.status.restart_apply", L"Restart to apply");  // the dlls are already in place
     for (Mod& m : All()) Send(m, UC_MODS);
     if (g_host.running) UpdateInfo();
     g_menuDirty = true;
@@ -374,7 +379,8 @@ static void MoveMod(const std::wstring& id, int to) {
 
 static void AskRemove(Mod& m) {
     if (addon::BuiltIn(m.id) || m.removed) return;
-    Dialog(L"REMOVE MOD", {m.name}, L"REMOVE", L"CANCEL");
+    Dialog(lang::T(L"dlg.remove_mod", L"REMOVE MOD"), {m.Title()}, lang::T(L"mods.remove", L"REMOVE"),
+           lang::T(L"servers.btn.cancel", L"CANCEL"));
     g_ui.yes = [id = m.id] {
         auto it = std::find_if(g_mods.begin(), g_mods.end(), [&](auto& x) { return x.id == id; });
         if (it == g_mods.end() || it->locked) return;
@@ -387,7 +393,7 @@ static void AskRemove(Mod& m) {
             return;
         }  // its code may still be in use
         if (!addon::Recycle(it->dir)) {
-            g_ui.s.modStatus = L"Could not remove";
+            g_ui.s.modStatus = lang::T(L"mods.status.could_not_remove", L"Could not remove");
             return;
         }
         WritePrivateProfileStringW(L"Mods", id.c_str(), nullptr, MainIni().c_str());
@@ -445,7 +451,7 @@ static void Click(int id) {
                 s.modStatus.clear();
                 Switch(m, !m.enabled);
                 if ((m.keeps && m.enabled != (&m == guard::g_keeper)) || (m.mounted && !m.enabled))
-                    s.modStatus = L"Restart to apply";
+                    s.modStatus = lang::T(L"mods.status.restart_apply", L"Restart to apply");
             }
         }
     } else if (id >= ui::Mod) {
@@ -488,7 +494,7 @@ static void Click(int id) {
                     s.status.clear();
                     SaveServers();
                 } else
-                    s.status = L"Invalid address";
+                    s.status = lang::T(L"servers.status.invalid_address", L"Invalid address");
                 break;
             case ui::Forget:
                 if (s.server >= 0 && s.server < int(g_ui.known.size())) {
@@ -504,7 +510,7 @@ static void Click(int id) {
                 void *c, *m;
                 if (ApiPlayer(&c, &m))
                     if (void* pc = At<void*>(c, off::PawnController)) {
-                        const FTextValue t(L"You left the server");
+                        const FTextValue t(lang::T(L"servers.status.left", L"You left the server"));
                         Slot<void (*)(void*, const FTextValue*)>(pc, off::VtReturnToMenu)(pc, &t);
                         g_player = g_playerMove = nullptr;
                     }
@@ -544,7 +550,8 @@ static void Click(int id) {
                 break;
             case ui::HostStart: {
                 std::wstring why;
-                if (!OpenServer(why) && !why.empty()) Dialog(L"CANNOT HOST", Fold(why));
+                if (!OpenServer(why) && !why.empty())
+                    Dialog(lang::T(L"dlg.cannot_host", L"CANNOT HOST"), Fold(lang::Error(why)));
                 break;
             }
             case ui::ModReset:
