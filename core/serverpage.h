@@ -277,7 +277,8 @@ static void FillSide() {
                 void* o = Option(lang::T(L"servers.host.direct", L"Allow direct connections"),
                                  Checkbox(s.direct, !s.hosting, &p.direct));
                 Tip(o, lang::T(L"servers.host.direct_tip",
-                               L"Routes traffic directly between you and your players when possible. This can improve the connection, but you and your players can see each other's IP"));
+                               L"Routes traffic directly between you and your players when possible. This can "
+                               L"improve the connection, but you and your players can see each other's IP"));
                 Put(p.side, o);
             }
             Put(p.side,
