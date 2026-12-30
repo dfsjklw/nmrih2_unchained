@@ -1426,7 +1426,7 @@ static Value Ask(int side, const std::string& op, int id, const std::string& nam
             if (!o || At<int>(item, 8) & off::ObjectDead || !At<void*>(o, off::ObjectClass) ||
                 !ChildOf(At<void*>(o, off::ObjectClass), c))
                 continue;
-            bool fine = true;  // not a blueprint's own copy, nor a part of something closed
+            bool fine = true;  // skips blueprint templates and parts of closed widgets
             for (void* p = o; p && fine; p = At<void*>(p, off::ObjectOuter))
                 fine = !Template(p) && !IsClass(p) && !(IsA(p, "Widget") && Closed(At<void*>(p, off::ObjectClass)));
             if (fine) v.list.push_back(Thing(o));

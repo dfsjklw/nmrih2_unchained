@@ -1,7 +1,7 @@
 #pragma once
 
 namespace needs {
-static constexpr const wchar_t* kUnchained = L"1.3.3";  // mods ask for it with "Unchained=1.0"
+static constexpr const wchar_t* kUnchained = L"1.3.4";  // mods ask for it with "Unchained=1.0"
 
 static bool GoodId(const std::wstring& id) { return std::regex_match(id, std::wregex(L"[a-z0-9][a-z0-9_-]{0,40}")); }
 
