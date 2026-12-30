@@ -549,6 +549,19 @@ static void HostSelf() {
     g_menuDirty = true;
 }
 
+// heals, throws and shoves happen in the first person animation. the game only runs that one for others on a real
+// dedicated server, which we are not
+static void KeepArms() {
+    for (auto& c : g_clients) {
+        void* const body = c.host || !c.controller ? nullptr : At<void*>(c.controller, off::ControllerCharacter);
+        if (!body || At<char*>(body, 0) != Base() + off::CharVt) continue;
+        void* const arms = At<void*>(body, off::Mesh1P);
+        if (At<uint8_t>(arms, off::AnimTickOption) != 4) continue;
+        Slot<void (*)(void*, bool)>(arms, off::VtTickEnabled)(arms, true);
+        At<uint8_t>(arms, off::AnimTickOption) = 2;
+    }
+}
+
 static void StopHosting() {
     if (g_host.running) Log("server closed");
     g_tunnel.Close();

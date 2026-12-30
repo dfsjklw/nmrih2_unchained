@@ -1539,6 +1539,23 @@ int wmain(int argc, wchar_t** argv) {
         const FString o4 = f(o3.c_str());
         got = At<LoginFn>(Page(off::GameModesC[0] + off::VtLogin), 0)(owner, nullptr, 1, &o4, &o4, nullptr, &e2);
         At<PostLoginFn>(Page(off::GameModesC[0] + off::VtPostLogin), 0)(owner, got);
+        static char arms[0x1000];
+        static void* armsVt[off::VtTickEnabled / 8 + 1];
+        static int ticking;
+        armsVt[off::VtTickEnabled / 8] = (void*)+[](void*, bool on) { ticking += on; };
+        At<void*>(arms, 0) = armsVt;
+        At<void*>(remoteChar, off::Mesh1P) = arms;
+        At<uint8_t>(arms, off::AnimTickOption) = 4;
+        KeepArms();
+        Check(!ticking && At<uint8_t>(arms, off::AnimTickOption) == 4, "only a player's body has arms");
+        At<void*>(remoteChar, 0) = Base() + off::CharVt;
+        KeepArms();
+        KeepArms();
+        Check(ticking == 1 && At<uint8_t>(arms, off::AnimTickOption) == 2, "the arms of who joined keep moving");
+        At<uint8_t>(arms, off::AnimTickOption) = 0;
+        KeepArms();
+        Check(ticking == 1 && At<uint8_t>(arms, off::AnimTickOption) == 0, "arms the host is watching stay as they are");
+        At<void*>(remoteChar, 0) = vt;
         auto typed = [](const wchar_t* t) {
             dedicated::g_waiting.clear();
             dedicated::Command(t);
