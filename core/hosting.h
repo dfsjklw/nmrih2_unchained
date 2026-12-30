@@ -457,10 +457,30 @@ static bool HookModes(const uint32_t* vts, size_t count, uint32_t pre, uint32_t 
     return true;
 }
 
+// heals, throws and shoves happen in the first person animation. the game only runs that one for others on a real
+// dedicated server, which we are not
+static void KeepArms() {
+    for (auto& c : g_clients) {
+        void* const body = c.host || !c.controller ? nullptr : At<void*>(c.controller, off::ControllerCharacter);
+        if (!body || At<char*>(body, 0) != Base() + off::CharVt) continue;
+        void* const arms = At<void*>(body, off::Mesh1P);
+        if (At<uint8_t>(arms, off::AnimTickOption) != 4) continue;
+        Slot<void (*)(void*, bool)>(arms, off::VtTickEnabled)(arms, true);
+        At<uint8_t>(arms, off::AnimTickOption) = 2;
+    }
+}
+
+static void (*oEngineTick)(void*, float, bool);
+
+static void hkEngineTick(void* engine, float dt, bool idle) {
+    if (g_host.running) KeepArms();
+    oEngineTick(engine, dt, idle);
+}
+
 static bool g_canHost;
 
 static void InstallCommunity() {
-    const auto &s = off::ServerChat, &id = off::LocalPlayerId, &login = off::LoginAccount;
+    const auto &s = off::ServerChat, &id = off::LocalPlayerId, &login = off::LoginAccount, &tick = off::EngineTick;
     g_canHost = HookModes<0>(off::GameModesA, std::size(off::GameModesA), off::PreLoginA, off::LoginA, off::PostLoginA,
                              off::LogoutA) &&
                 HookModes<2>(off::GameModesC, std::size(off::GameModesC), off::PreLoginA, off::LoginA, off::PostLoginA,
@@ -469,7 +489,8 @@ static void InstallCommunity() {
                              off::LogoutB) &&
                 HookSlot(s.vtable, s.offset, s.expected, (void*)hkServerSay, (void**)&oServerSay) &&
                 HookSlot(id.vtable, id.offset, id.expected, (void*)hkLocalPlayerId, (void**)&oLocalPlayerId) &&
-                HookSlot(login.vtable, login.offset, login.expected, (void*)hkLoginAccount, (void**)&oLoginAccount);
+                HookSlot(login.vtable, login.offset, login.expected, (void*)hkLoginAccount, (void**)&oLoginAccount) &&
+                HookSlot(tick.vtable, tick.offset, tick.expected, (void*)hkEngineTick, (void**)&oEngineTick);
     if (!g_canHost) Log("hosting for others is unavailable: game code is not as expected");
     g_server.info = [] {
         std::lock_guard l(g_shared);

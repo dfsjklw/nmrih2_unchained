@@ -73,7 +73,7 @@ struct Bench {
                 t.n = n;
                 return t;
             };
-            if (what == "find" || what == "components" || what == "findcomponents" || what == "classes") {
+            if (what == "find" || what == "components" || what == "findcomponents" || what == "findwidgets" || what == "classes") {
                 v.kind = Value::List;
                 for (int i = 0; i < 3; ++i) v.list.push_back(thing(i + 1));
                 if (what == "classes")

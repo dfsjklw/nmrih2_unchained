@@ -11,11 +11,14 @@ static void Check(bool ok, const char* what) {
     g_fail += !ok;
 }
 
+static void FakeTick(void*, float, bool) {}
+
 static void Pump(int ms) {
     const ULONGLONG end = GetTickCount64() + ms;
     MSG m;
     while (GetTickCount64() < end) {
         while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
+        At<void (*)(void*, float, bool)>(Base(), off::EngineTick.vtable + off::EngineTick.offset)(nullptr, 0.005f, false);
         Sleep(5);
     }
 }
@@ -488,13 +491,14 @@ int wmain(int argc, wchar_t** argv) {
         static_cast<char*>(VirtualAlloc(nullptr, off::SizeOfImage, MEM_RESERVE, PAGE_NOACCESS));
     for (auto* s : {&off::DamageTick,    &off::PlayerEvents,   &off::ZombieEvents,  &off::GetGravityZ,
                     &off::DoJump,        &off::CalcVelocity,   &off::GetAirControl, &off::ControlledCharacterMove,
-                    &off::Jump,          &off::StopJumping,    &off::HintConstruct, &off::SendChat,
+                    &off::EngineTick,    &off::Jump,           &off::StopJumping,    &off::HintConstruct, &off::SendChat,
                     &off::DeployClicked, &off::ClearClicked,   &off::WeaponTrace,   &off::MeleeTraceBegin,
                     &off::ItemEffect,    &off::HealthEffect,   &off::HealthCurrent, &off::HealthBase,
                     &off::StaminaEffect, &off::StaminaCurrent, &off::StaminaBase})
         SlotAt(*s);
     Stub(off::CalcVelocity.expected, (void*)FakeCalc);
     Stub(off::ControlledCharacterMove.expected, (void*)FakeMove);
+    Stub(off::EngineTick.expected, (void*)FakeTick);
     Stub(off::WorldFromContext, (void*)FakeWorld);
     Stub(off::WeaponTrace.expected, (void*)FakeMove);
     Stub(off::MeleeTraceBegin.expected, (void*)FakeMove);
@@ -1535,6 +1539,24 @@ int wmain(int argc, wchar_t** argv) {
         const FString o4 = f(o3.c_str());
         got = At<LoginFn>(Page(off::GameModesC[0] + off::VtLogin), 0)(owner, nullptr, 1, &o4, &o4, nullptr, &e2);
         At<PostLoginFn>(Page(off::GameModesC[0] + off::VtPostLogin), 0)(owner, got);
+        static char arms[0x1000];
+        static void* armsVt[off::VtTickEnabled / 8 + 1];
+        static int ticking;
+        armsVt[off::VtTickEnabled / 8] = (void*)+[](void*, bool on) { ticking += on; };
+        At<void*>(arms, 0) = armsVt;
+        At<void*>(remoteChar, off::Mesh1P) = arms;
+        At<uint8_t>(arms, off::AnimTickOption) = 4;
+        KeepArms();
+        Check(!ticking && At<uint8_t>(arms, off::AnimTickOption) == 4, "only a player's body has arms");
+        At<void*>(remoteChar, 0) = Base() + off::CharVt;
+        const auto tick = At<void (*)(void*, float, bool)>(Base(), off::EngineTick.vtable + off::EngineTick.offset);
+        tick(nullptr, 0.005f, false);
+        tick(nullptr, 0.005f, false);
+        Check(ticking == 1 && At<uint8_t>(arms, off::AnimTickOption) == 2, "the arms of who joined keep moving");
+        At<uint8_t>(arms, off::AnimTickOption) = 0;
+        KeepArms();
+        Check(ticking == 1 && At<uint8_t>(arms, off::AnimTickOption) == 0, "arms the host is watching stay as they are");
+        At<void*>(remoteChar, 0) = vt;
         auto typed = [](const wchar_t* t) {
             dedicated::g_waiting.clear();
             dedicated::Command(t);
@@ -1889,6 +1911,7 @@ int wmain(int argc, wchar_t** argv) {
         Check(engineLine.empty(), "nor fog and light changed from the console");
         bridge::runConsole(L"t.MaxFPS 60");
         Check(engineLine == L"t.MaxFPS 60", "the frame rate limit is fine");
+        Check(!bridge::runLua(L"x = 1"), "no lua from the console on somebody else's server");
         {
             std::lock_guard l(tl);
             theirs.map = "Flooded";

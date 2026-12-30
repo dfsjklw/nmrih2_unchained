@@ -24,6 +24,12 @@ int wmain(int, wchar_t** argv) {
         const auto a = Split(L"bind n \"\"");
         Check(a[0].size() == 3 && a[0][2].empty(), "empty quotes count");
     }
+    {
+        const auto a = Split(L"noclip; LUA  print(\"a;  b\") // 2; x()\r\necho hi");
+        Check(a.size() == 3 && a[1].size() == 2 && a[1][1] == L"print(\"a;  b\") // 2; x()" && a[2].size() == 2,
+              "lua gets the rest of its line untouched");
+        Check(Split(L"lua ")[0].size() == 1 && Split(L"echo lua x;y").size() == 2, "and only lua does");
+    }
     Console c;
     int clips = 0, saves = 0;
     std::vector<Str> lines;

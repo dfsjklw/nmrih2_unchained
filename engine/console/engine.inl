@@ -270,7 +270,7 @@ static void Run(const std::wstring& line) {
         g_con.Execute(line);
         return;
     }
-    if (Known(n)) {
+    if (Known(n) && n != L"lua") {  // the engine would eat the quotes
         if (!Engine(line)) g_con.Step(a);
     } else
         g_con.Step(a);

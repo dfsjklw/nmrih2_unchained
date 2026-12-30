@@ -56,7 +56,8 @@ static bool ClosedClass(uint64_t cls) {
                                      "gameinstance", "webbrowser",
                                      "filemedia",    "scenecapture",
                                      "replay",       "debugger",
-                                     "blueprintfunctionlibrary"});
+                                     "blueprintfunctionlibrary",
+                                     "editabletext"});  // people type passwords into those
     return i->second;
 }
 
@@ -272,9 +273,11 @@ static void* Real(double n) {
 }
 
 static bool Living(void* o) {
-    static const uint64_t actor = N("Actor"), component = N("ActorComponent"), world = N("WorldSubsystem");
+    static const uint64_t actor = N("Actor"), component = N("ActorComponent"), world = N("WorldSubsystem"),
+                          widget = N("Widget");
     for (int i = 0; o && i < 20; ++i, o = At<void*>(o, off::ObjectOuter)) {
         void* c = At<void*>(o, off::ObjectClass);
+        if (ChildOf(c, widget)) return false;
         if (ChildOf(c, actor) || ChildOf(c, component) || ChildOf(c, world)) return true;
     }
     return false;
@@ -1408,6 +1411,25 @@ static Value Ask(int side, const std::string& op, int id, const std::string& nam
                      At<void*>(p, Named::Of(At<void*>(p, off::ObjectClass), N("OwningWorld"))) == world);
             }
             if (here && !fake) v.list.push_back(Thing(o));
+        }
+        return v;
+    }
+    if (op == "findwidgets") {
+        Value v;
+        v.kind = Value::List;
+        void* c = ClassBy(name);
+        if (!c || Closed(c)) return v;
+        if (!ChildOf(c, N("Widget"))) return Bad("no widget called " + name);
+        for (int i = 0, all = At<int>(Base(), off::ObjectCount); i < all && v.list.size() < 20000; ++i) {
+            char* item = Item(i);
+            void* o = item ? At<void*>(item, 0) : nullptr;
+            if (!o || At<int>(item, 8) & off::ObjectDead || !At<void*>(o, off::ObjectClass) ||
+                !ChildOf(At<void*>(o, off::ObjectClass), c))
+                continue;
+            bool fine = true;  // skips blueprint templates and parts of closed widgets
+            for (void* p = o; p && fine; p = At<void*>(p, off::ObjectOuter))
+                fine = !Template(p) && !IsClass(p) && !(IsA(p, "Widget") && Closed(At<void*>(p, off::ObjectClass)));
+            if (fine) v.list.push_back(Thing(o));
         }
         return v;
     }

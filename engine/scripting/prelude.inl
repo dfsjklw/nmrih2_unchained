@@ -815,6 +815,9 @@ end
 function SetTimeScale(speed)
     return act(0, "timescale", speed) ~= nil
 end
+function GetTimeScale()
+    return engine("helper", 0, "GameplayStatics.GetGlobalTimeDilation", {}) or 1
+end
 function CreateBox(at, size, look)
     local n = act(0, "box", at.x, at.y, at.z, string.format("%f %f %f %s", size.x, size.y, size.z, look or "plain"))
     return if n then new(Box, n) else nil

@@ -20,6 +20,7 @@ constexpr Slot GetAirControl{MoveVt, 0x7f0, 0x5b80a20};
 constexpr Slot ControlledCharacterMove{MoveVt, 0x820, 0x3a24440};
 constexpr Slot PerformMovement{MoveVt, 0xa30,
                                0x5b8f100};  // every step of a player, on their PC and again on the server
+constexpr Slot EngineTick{0x9044dd0, 0x2f0, 0x3c29920};  // UGameEngine::Tick(float, bool), of GEngine: once a frame
 constexpr Slot Jump{CharVt, 0x8f0, 0x39b48c0};
 constexpr Slot StopJumping{CharVt, 0x8f8, 0x39c37c0};
 // UKGameplayChatComponent::SendMessage(const FString&)
@@ -49,11 +50,12 @@ constexpr uint32_t ProcMeshClass = 0x6552d50, CreateSection = 0x6557880, UpdateS
                    SkinnedMeshClass = 0x379a200, NewObject = 0x13e13d0, PostCreateComponent = 0x37e91f0,
                    FinishAddComponent = 0x37dd7a0, SetOwnerNoSee = 0x3aa76f0, SetOnlyOwnerSee = 0x3aa7650,
                    GetBoneIndex = 0x3ad6210, SetMidVector = 0x3e32e60, LineTrace = 0x3d3c470;
-constexpr int VtGetSocketTransform = 0x508, VtCreateMid = 0x6c0, VtSetViewTarget = 0xd60 /* APlayerController */;
+constexpr int VtGetSocketTransform = 0x508, VtCreateMid = 0x6c0, VtSetViewTarget = 0xd60 /* APlayerController */,
+              VtTickEnabled = 0x410 /* components */;
 constexpr int ObjectName = 0x18, ObjectClass = 0x10, ObjectOuter = 0x20, ClassChain = 0x30, ClassDepth = 0x38;
 constexpr int ActorHidden = 0x60 /* 0x80 */, RootComponent = 0x1c0, AttachChildren = 0xe8, ComponentToWorld = 0x1f0,
               OwnerSeeFlags = 0x27d /* 1 NoSee, 2 OnlySee */, AnimTickOption = 0x7e4, CharacterMesh = 0x340,
-              CharacterMovement = 0x348, CapsuleComponent = 0x350, PawnController = 0x2f0,
+              Mesh1P = 0xfa8, CharacterMovement = 0x348, CapsuleComponent = 0x350, PawnController = 0x2f0,
               ShowMouseCursor = 0x564 /* bit 1 */, ControlRotation = 0x338;
 
 // Textures, materials and moving parts

@@ -1142,6 +1142,28 @@ AddCommand("y", function() Log(`over {two:Fail()} {two.state}`) end))");
         e.Fire("player_say", 1, "hi");
         Check(std::count_if(log.begin(), log.end(), [](auto& l) { return l.ends_with("heard"); }) == 2,
               "and only the new ones hear events");
+        std::vector<std::string> out;
+        auto type = [&](const char* l) {
+            out.clear();
+            e.Do(l, [&](const std::string& s) { out.push_back(s); }, dir / "data");
+        };
+        type("x = \"a;b\" print(x, 1 + 1)");
+        Check(out == std::vector<std::string>{"a;b 2"}, "a line from the console answers there");
+        type("print(x) On(\"player_say\", function() print(\"me too\") end)");
+        Check(out == std::vector<std::string>{"a;b"}, "globals stay for the next line");
+        e.Fire("player_say", 1, "hi");
+        Check(has(out, "me too"), "and it hears events");
+        type("print(");
+        Check(out.size() == 1 && out[0].starts_with("console:1: "), "a typo says so");
+        type("nothing.x()");
+        Check(out.size() == 1 && out[0].starts_with("console:1: "), "so does an error");
+        type("while true do end");
+        Check(has(out, "too long"), "an endless line is stopped");
+        type("print(x)");
+        Check(out == std::vector<std::string>{"a;b"}, "and the next one works");
+        load();
+        type("print(x)");
+        Check(out == std::vector<std::string>{"nil"}, "a reload starts it afresh");
         e.Unload();
     }
     printf("script: %d failures\n", fails);

@@ -458,6 +458,12 @@ bool Load(const UnchainedApi* api, void* self) {
         const std::string s = U(l.c_str());
         return (g_host && g_engine.Command(1, s, true)) || g_client.Command(1, s, true);
     };
+    bridge::runLua = [](const std::wstring& code) {
+        if (!g_host) return false;
+        g_engine.Do(
+            U(code.c_str()), [](const std::string& s) { bridge::print(W(s)); }, g_dir / "data");
+        return true;
+    };
     Hooks();
     ItemHooks();
     ExtraHooks();
@@ -531,11 +537,6 @@ bool Event(int event, intptr_t arg) {
             break;
         }
         case UC_FRAME:
-            if (g_host && !g_busy) {
-                Walks();
-                if (g_wantFrame) g_engine.Frame(*reinterpret_cast<const float*>(arg));
-            }
-            Paced();
             models::Menu(*reinterpret_cast<const float*>(arg));
             break;
         case UC_KEY:

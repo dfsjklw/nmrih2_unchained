@@ -821,17 +821,25 @@ static void Paced() {
     Frame();
 }
 
+static void (*oTick)(void*, float, bool);
+
+static void hkTick(void* engine, float dt, bool idle) {
+    if (!g_busy) {
+        if (g_host) Walks();
+        if (g_wantFrame) {
+            g_client.Frame(dt);
+            if (g_host) g_engine.Frame(dt);
+        }
+        Paced();
+    }
+    oTick(engine, dt, idle);
+}
+
 static void hkMove(void* m, const Vec3* in, float dt) {
     BeforeMove(m);
-    if (g_host && !g_busy && Mine(At<void*>(m, off::CharacterOwner))) Walks();
-    if (g_wantFrame && !g_busy && Mine(At<void*>(m, off::CharacterOwner))) {
-        g_client.Frame(dt);
-        if (g_host) g_engine.Frame(dt);
-    }
     const Vec3 none{};
     oMove(m, Frozen(m) ? &none : in, dt);
     AfterMove(m, dt);
-    Paced();
 }
 
 static void Hooks() {
@@ -842,5 +850,6 @@ static void Hooks() {
     if (!hook(off::PlayerEvents, (void*)hkEvents<0>, &oEvents<0>) ||
         !hook(off::ZombieEvents, (void*)hkEvents<1>, &oEvents<1>))
         g_api->log(g_self, "no death events");
-    if (!hook(off::ControlledCharacterMove, (void*)hkMove, &oMove)) g_api->log(g_self, "timers are coarse");
+    if (!hook(off::EngineTick, (void*)hkTick, &oTick)) g_api->log(g_self, "no frames, timers are coarse");
+    if (!hook(off::ControlledCharacterMove, (void*)hkMove, &oMove)) g_api->log(g_self, "no freezing");
 }
