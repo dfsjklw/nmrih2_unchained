@@ -473,6 +473,24 @@ int wmain(int argc, wchar_t** argv) {
                         for (auto& w : q.uv2) bad += !(w.u > -0.01 && w.u < 1.01 && w.v > -0.01 && w.v < 1.01);
                 }
             }
+            if (!S.sees.empty()) {
+                int spots = 0, shown = 0, of = 0, blind = 0;
+                for (auto& e : S.entities) {
+                    if (e.cls.rfind("info_player", 0)) continue;
+                    const F3 at = e.origin + F3{0, 0, 40};
+                    const int in = S.clusterAt(at);
+                    if (in < 0) continue;
+                    ++spots;
+                    std::vector<uint64_t> here;
+                    S.clustersIn(at, at, here);
+                    blind += !S.Sees(in, here);
+                    for (size_t k = 0; k < S.parts.size(); ++k)
+                        if (S.parts[k].entity < 0 && !S.parts[k].sky && int(k) != S.skyBox && !S.parts[k].in.empty())
+                            ++of, shown += S.Sees(in, S.parts[k].in);
+                }
+                printf("     from %d starts %d%% of the map's parts are drawn\n", spots, of ? shown * 100 / of : 0);
+                Check(!blind, "you see the place you stand in");
+            }
             for (auto* l : {&S.textures, &S.pages})
                 for (auto& q : *l)
                     for (auto& m : q.mips) tb += m.size();
