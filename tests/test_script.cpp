@@ -291,6 +291,7 @@ AddCommand("bad", function(p) p:Hurt(1e30) end))");
                 t.hidden = v[0] != 0;
                 return {1};
             }
+            if (what == "itemfits") return {fits ? 1. : 0.};
             if (what == "itemgive") {
                 t.hidden = false;
                 t.p[0] = t.p[1] = t.p[2] = 0;
@@ -400,6 +401,10 @@ AddCommand("bad", function(p) p:Hurt(1e30) end))");
         run(6);
         e.Item("item_use", 1, down, "OpenHeld");
         Check(lines.size() == 1, "backpack: too heavy to put on, nothing is lost");
+        const size_t before = bag[1].size();
+        for (int k = 0; k < 3; ++k) pick(k * 1000);
+        Check(things[a].hidden && !things[a].gone && bag[1].size() == before && lines.size() == 1,
+              "backpack: no room, it stays in the bag");
         fits = true;
         wear(1, down);
         const int other = toss(2, "Gear_PowerCable", 0);

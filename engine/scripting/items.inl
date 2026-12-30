@@ -394,6 +394,12 @@ static Out ItemAct(int who, const std::string& what, const double* v, const std:
         Block k;
         return Do(o, "K2_DestroyActor", k) ? Out{1} : Out{};
     }
+    if (what == "itemfits") {
+        void* bag = Bag(int(v[0]));
+        Block k;
+        k.put(0, o);
+        return bag && Do(bag, "CanPickUpItem", k) ? Out{double(k.get<uint8_t>(8) & 1)} : Out{};
+    }
     if (what == "itemgive") {  // as if the player had used it. what doesn't fit stays at their feet
         void* c = Find(int(v[0])).character;
         void* root = c ? At<void*>(c, off::RootComponent) : nullptr;
@@ -418,7 +424,7 @@ static Out ItemAct(int who, const std::string& what, const double* v, const std:
 
 static bool Changes(const std::string& what) {
     return what != "itemsnear" && what != "itemalive" && what != "itemhidden" && what != "itemorigin" &&
-           what != "itemspawn";
+           what != "itemfits" && what != "itemspawn";
 }
 
 static bool Stopped(void* o, void* user, const std::string& how) {  // a script wants to deal with this itself

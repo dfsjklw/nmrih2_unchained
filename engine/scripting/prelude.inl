@@ -540,6 +540,9 @@ end
 function Item:Show()
     return act(self.id, "itemhide", 0) ~= nil
 end
+function Item:Fits(player)
+    return act(self.id, "itemfits", player.id) == 1
+end
 function Item:GiveTo(player)
     return act(self.id, "itemgive", player.id) ~= nil
 end

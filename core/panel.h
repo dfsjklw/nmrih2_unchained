@@ -282,7 +282,8 @@ static void Tick() {
     void *c, *m;
     void* const pc = !AtTitle() && ApiPlayer(&c, &m) ? At<void*>(c, off::PawnController) : nullptr;
     // the game's own menus show the pointer, so hide ours over them
-    if (const bool menu = pc && At<uint8_t>(pc, off::ShowMouseCursor) & 1; pc && menu != w.covered) {
+    if (const bool menu = pc && !chat::g_gridOwner && At<uint8_t>(pc, off::ShowMouseCursor) & 1;
+        pc && menu != w.covered) {
         w.covered = menu;
         if (menu) native::NoAssignments();
         if (w.widget) Show(w.widget.o, !menu, NoHit);

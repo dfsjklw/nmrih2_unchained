@@ -323,6 +323,7 @@ Item:GetTitle() -> string
 Item:IsValid() -> boolean
 Item:GetOrigin() -> Vector
 Item:SetOrigin(at) -> boolean :: s
+Item:Fits(player) -> boolean :: Whether the player has room for it. :: s
 Item:GiveTo(player) -> boolean :: Gives the item to a player, or leaves it at their feet if it does not fit. :: s
 Item:Hide() -> boolean :: Takes the item out of the world and keeps its state, such as loaded ammo. :: s
 Item:Show() -> boolean :: s

@@ -408,12 +408,17 @@ static void Entities() {
         std::vector<int> shown;
         std::vector<std::string> got;
         t.g->box = [&](int, int i) { shown.push_back(i); return i >= 0; };
-        t.g->give = [&](int, const std::string& c) { got.push_back(c); return true; };
+        bool room = false;
+        t.g->take = [&](int, const std::string& c) { if (room) got.push_back(c); return room; };
         const auto tap = [&] { t.p.use = true; t.Go(0.05); t.p.use = false; };
         t.g->Pick(0, "fa_870");
         tap();
         t.Go(0.1);
         Check(shown == std::vector{b} && got.empty(), "a box shows what is in it and hands out nothing by itself");
+        t.g->Pick(0, "item_pills");
+        t.Go(0.1);
+        Check(got.empty() && t.g->st[b].goods.size() == 3 && t.g->Visible(z), "it stays in there without room for it");
+        room = true;
         t.g->Pick(0, "item_pills");
         t.g->Pick(0, "me_crowbar");
         t.Go(0.1);
