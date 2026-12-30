@@ -2139,6 +2139,14 @@ int wmain(int argc, wchar_t** argv) {
             Listed({listed(76561198000000102, "Long", false), listed(76561198000000101, "Far away", false)});
             UpdateState();
             Check(v.size() == had + 2 && g_ui.s.serverTitle == L"Far away", "news about them arrives");
+            auto open = listed(76561198000000101, "Far", false);
+            open.direct = true;
+            Listed({open});
+            Check(v.back().direct, "a direct connection is known before joining");
+            WritePrivateProfileStringW(L"LocalServer", L"RelayOnly", L"1", MainIni().c_str());
+            Listed({open});
+            Check(!v.back().direct, "and never made with RelayOnly");
+            WritePrivateProfileStringW(L"LocalServer", L"RelayOnly", nullptr, MainIni().c_str());
             Listed({});
             UpdateState();
             Check(v.size() == had && g_ui.s.server == -1, "a closed one goes away");

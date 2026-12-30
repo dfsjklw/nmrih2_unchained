@@ -325,6 +325,11 @@ static void FillSide() {
             Put(mods, Sized(all, 0, 56), {0, 0, 12, 4});
         }
         Put(p.side, mods, {}, Fill, VFill, 1);
+        if (g_ui.known[size_t(s.server)].direct && !s.inSession) {
+            void* t = Words(lang::T(L"servers.direct", L"Direct connection"), "CSS_BodyText_C");
+            Tip(t, lang::T(L"servers.direct_tip", L"The host can see your IP"));
+            Put(p.side, t, {8, 8, 8, 8}, Center);
+        }
         if (s.needsPassword && !s.inSession)
             Put(p.side, Input(ui::FieldPassword, lang::T(L"servers.hint.password", L"Password"), p.fields),
                 {8, 8, 8, 8});
@@ -608,9 +613,11 @@ static void Tick() {
         key = std::to_wstring(s.server) + s.serverTitle + L"|" + s.serverAbout + (s.canJoin ? L"j" : L"") +
               (s.canForget ? L"f" : L"") + (s.needsPassword ? L"p" : L"") + (s.inSession ? L"s" : L"");
         for (auto& m : s.serverMods) key += L"|" + m;
-        if (s.server >= 0 && s.server < int(g_ui.known.size()))
+        if (s.server >= 0 && s.server < int(g_ui.known.size())) {
+            if (g_ui.known[size_t(s.server)].direct) key += L"|d";
             for (auto& m : g_ui.known[size_t(s.server)].info.mods)
                 if (const Mod* x = needs::Find(Wide(m.id))) key += L"|" + x->version;
+        }
     }
     if (key != p.sideKey) {
         p.sideKey = key;

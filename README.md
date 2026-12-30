@@ -57,7 +57,7 @@ The key left of 1 opens the console.
 - To host a public server, untick **PLAY SOLO** on the HOME screen and press **DEPLOY**, or go to **SERVERS > HOST**
 - To join someone else's server, go to **SERVERS**, select an entry, and press **JOIN**
 - Connections go through Steam, so you don't have to forward ports and your IP stays hidden.
-  If the host ticks **Allow direct connections**, the ping can be lower, but the host and the players can see each other's IP.
+  If the host ticks **Allow direct connections**, the ping can be lower, but the host and the players can see each other's IP. Those servers show **Direct connection** above **JOIN**.
   To never show yours when you join, set `RelayOnly=1` under `[LocalServer]` in `game\Unchained\unchained.ini`
 - To run a server without a player, use `"NMRiH2 Unchained.exe" --server`. It still needs Steam signed in to an account that owns the game.
   The settings are in [docs\servers.md](docs/servers.md)

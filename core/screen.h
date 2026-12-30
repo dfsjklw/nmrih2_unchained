@@ -43,6 +43,7 @@ static void Listed(const std::vector<p2p::Found>& found) {
     const std::string chosen = s.server >= 0 && s.server < int(v.size())
                                    ? v[size_t(s.server)].a.host + ":" + std::to_string(v[size_t(s.server)].a.port)
                                    : "";
+    const bool relayOnly = Ini(MainIni(), L"LocalServer", L"RelayOnly") == L"1";
     for (auto& f : found) {
         const std::string host = p2p::Host(f.id);
         auto k = std::find_if(v.begin(), v.end(), [&](auto& x) { return x.a.host == host; });
@@ -53,7 +54,7 @@ static void Listed(const std::vector<p2p::Found>& found) {
         k->busy = false;
         k->ok = true;
         k->part = f.part;
-        k->direct = f.direct;
+        k->direct = f.direct && !relayOnly;
         k->info = f.info;
         k->error.clear();
     }
