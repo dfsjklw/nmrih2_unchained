@@ -348,6 +348,7 @@ private:
 struct Address {
     std::string host;
     int port = 7777;
+    bool direct = false;
 };
 
 // "1.2.3.4", "1.2.3.4:7777" or "play.example.com:7777". nothing else gets through, this ends up in a game address

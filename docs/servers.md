@@ -20,6 +20,8 @@ These go in `game\Unchained\unchained.ini`, under `[LocalServer]`. The HOST page
 - `MaxPlayers`: 2 to 16, default 8
 - `Password`: only for `--server`. On the HOST page you type it in
 - `SteamNetworking`: 1 by default. With 0, players join by address and you forward port 7777 (TCP and UDP)
+- `DirectConnection`: 0 by default. With 1, Steam connects players who also allow it without a relay when that's faster.
+  They and the host can see each other's IP
 - `ClientMods`: 0 by default. With 1, players keep their own `Side=client` mods, and yours become optional for them
 - `TickRate`: only for `--server`, 10 to 120, default 30
 - `UploadLimit`: how many KB per second the host sends while others play, default 1024. 0 removes the limit

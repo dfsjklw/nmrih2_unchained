@@ -25,7 +25,7 @@ static p2p::Tunnel& g_tunnel = *new p2p::Tunnel;  // leaked: windows ends its th
 static struct {
     std::string name = "NMRiH2 server", password;
     int max = 8;
-    bool isPublic = false, running = false, open = false, viaSteam = true;
+    bool isPublic = false, running = false, open = false, viaSteam = true, direct = false;
     int round = 0;
     std::wstring map, title;
 } g_host;
@@ -532,7 +532,7 @@ struct Plan {
 
 struct Known {
     net::Address a;
-    bool saved = false, busy = false, ok = false, part = false;
+    bool saved = false, busy = false, ok = false, part = false, direct = false;
     net::Info info;
     std::string error;
 };
@@ -604,7 +604,7 @@ static bool StartHosting(std::wstring& why) {
     Log("server open on port 7777");
     if (!g_host.viaSteam)
         Log("Steam networking is off: only by address");
-    else if (!g_tunnel.Open(7777, true))
+    else if (!g_tunnel.Open(7777, true, g_host.direct))
         Log("Steam networking is not available: only by address");
     return true;
 }

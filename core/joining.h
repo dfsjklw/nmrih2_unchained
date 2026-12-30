@@ -315,7 +315,7 @@ static std::string Reach(const net::Address& a, int& port) {
     port = a.port;
     const uint64_t id = p2p::Id(a.host);
     if (!id) return net::Resolve(a.host);
-    port = g_tunnel.Reach(id);
+    port = g_tunnel.Reach(id, a.direct);
     return port ? "127.0.0.1" : "";
 }
 
@@ -517,6 +517,8 @@ static void JoinChosen(bool agreed) {
         g_ui.syncing = true;
         return;
     }
+    net::Address a = k.a;
+    a.direct = k.direct && s.direct;
     if (!p.fetch.empty()) {
         if (Agreed(k.info) != Agreed(g_ui.chosen)) {
             Dialog(lang::T(L"dlg.cannot_join", L"CANNOT JOIN"),
@@ -524,10 +526,10 @@ static void JoinChosen(bool agreed) {
             AskServer(k.a);
             return;
         }
-        Download(k.a, Utf8(s.password), g_ui.chosen, p.fetch, p.bytes);
+        Download(a, Utf8(s.password), g_ui.chosen, p.fetch, p.bytes);
         return;
     }
-    Enter(k.a, Utf8(s.password), agreed ? g_ui.chosen : k.info);
+    Enter(a, Utf8(s.password), agreed ? g_ui.chosen : k.info);
 }
 
 static void Listen(ULONGLONG now) {

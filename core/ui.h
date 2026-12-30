@@ -19,6 +19,7 @@ enum Id {
     HostPublic,
     HostOpen,
     HostSteam,
+    Direct,
     HostLess,
     HostMore,
     FieldHostName,
@@ -50,6 +51,7 @@ struct State {
     bool isPublic = false, hosting = false, open = false;  // open: players keep their client mods
     bool asList = false;
     bool viaSteam = true;                                  // else by address only
+    bool direct = false;                                   // both sides see each other's address
     int mod = 0;
     std::wstring modStatus;
     std::wstring address, password, hostName, hostPassword;

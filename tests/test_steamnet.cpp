@@ -25,7 +25,8 @@ static void (*callback)(Changed*);
 static uint32_t next = 1;
 static bool listening;
 static uint64_t me = 76561198000000001, claims = me;
-static int relayOnly = -1, drop = 0;
+static int listenWay = -1, joinWay = -1, drop = 0;
+static bool relayed = true;
 static std::map<uint64_t, std::map<std::string, std::string>> lobbies;
 static int lobbyType;
 using G = std::lock_guard<std::recursive_mutex>;
@@ -34,10 +35,10 @@ static void* It() { return &m; }
 
 static uint64_t MyId(void*) { return me; }
 
-static void Options(int n, const Option* o) {
+static void Options(int n, const Option* o, int& way) {
     for (int i = 0; i < n; ++i) {
         if (o[i].what == 201) callback = reinterpret_cast<void (*)(Changed*)>(o[i].v.p);
-        if (o[i].what == 104) relayOnly = o[i].v.i;
+        if (o[i].what == 104) way = o[i].v.i;
     }
 }
 
@@ -53,7 +54,7 @@ static void Tell(uint32_t h, int state) {
 
 static uint32_t Listen(void*, int, int n, const Option* o) {
     G g(m);
-    Options(n, o);
+    Options(n, o, listenWay);
     listening = true;
     return 77;
 }
@@ -66,7 +67,7 @@ static bool Unlisten(void*, uint32_t) {
 
 static uint32_t ConnectTo(void*, const Identity* who, int, int n, const Option* o) {
     G g(m);
-    Options(n, o);
+    Options(n, o, joinWay);
     const uint32_t a = next++, b = next++;
     ends[a].st.who = *who;
     ends[a].other = b;
@@ -99,6 +100,19 @@ static bool Close(void*, uint32_t h, int, const char*, bool) {
     ends.erase(i);
     if (ends.count(o)) Tell(o, 4);
     return true;
+}
+
+static bool About(void*, uint32_t h, Status* s) {
+    G g(m);
+    if (!ends.count(h)) return false;
+    *s = ends[h].st;
+    s->flags = relayed ? 16 : 0;
+    return true;
+}
+
+static int Speed(void*, uint32_t, Quality* q, int, void*) {
+    q->ping = 42;
+    return 1;
 }
 
 static void Release(Message* x) {
@@ -208,6 +222,8 @@ static void* Find(const char* n) {
         {"SteamAPI_ISteamNetworkingSockets_ConnectP2P", (void*)ConnectTo},
         {"SteamAPI_ISteamNetworkingSockets_AcceptConnection", (void*)Accept},
         {"SteamAPI_ISteamNetworkingSockets_CloseConnection", (void*)Close},
+        {"SteamAPI_ISteamNetworkingSockets_GetConnectionInfo", (void*)About},
+        {"SteamAPI_ISteamNetworkingSockets_GetConnectionRealTimeStatus", (void*)Speed},
         {"SteamAPI_ISteamNetworkingSockets_SendMessageToConnection", (void*)SendTo},
         {"SteamAPI_ISteamNetworkingSockets_ReceiveMessagesOnConnection", (void*)Get},
         {"SteamAPI_SteamNetworkingMessage_t_Release", (void*)Release},
@@ -317,7 +333,13 @@ int main(int argc, char** argv) {
         return x;
     };
     t.allow = [&](uint64_t) { return bool(allowed); };
-    t.log = [](const char* s) { printf("     %s\n", s); };
+    std::mutex logs;
+    std::vector<std::string> lines;
+    t.log = [&](const char* s) {
+        std::lock_guard l(logs);
+        lines.push_back(s);
+        printf("     %s\n", s);
+    };
     server.who = [&](int p) { return t.Who(p); };
     Check(server.Start(port, "pw", false), "the server starts");
     Socket game = Bound(port);
@@ -367,7 +389,7 @@ int main(int argc, char** argv) {
         fake::me += 1;
         auto f = p2p::List();
         fake::me -= 1;
-        Check(f.size() == 1 && f[0].id == me && f[0].info.password, "others see it");
+        Check(f.size() == 1 && f[0].id == me && f[0].info.password && !f[0].direct, "others see it");
         if (!f.empty()) {
             Check(f[0].part && f[0].info.mods.size() > 40 && f[0].info.name == i.name,
                   "a long mod list is shortened to what Steam holds");
@@ -415,7 +437,7 @@ int main(int argc, char** argv) {
     const int at = t.Reach(me);
     printf("     reached in %llu ms\n", GetTickCount64() - t1);
     Check(at > 0, "the server is reached");
-    if (!real) Check(fake::relayOnly == 0, "only through relays, so addresses stay hidden");
+    if (!real) Check(!fake::listenWay && !fake::joinWay, "only through relays, so addresses stay hidden");
     Check(t.Reach(me) == at, "asking twice gives the same way");
     if (at) {
         Info got;
@@ -548,6 +570,30 @@ int main(int argc, char** argv) {
         }
         const int again = t.Reach(me);
         Check(again > 0 && !t.Listed(), "others do, unlisted");
+        t.Open(port, true, true);
+        for (int k = 0; k < 100 && !(fake::listenWay && t.Listed()); ++k) Sleep(50);
+        const int slow = t.Reach(me);
+        Check(slow > 0 && fake::listenWay == 6 && !fake::joinWay, "a host who allows direct connections");
+        fake::me += 1;
+        auto f = p2p::List();
+        fake::me -= 1;
+        Check(f.size() == 1 && f[0].direct, "says so in the list");
+        const int fast = t.Reach(me, true);
+        Check(fast > 0 && fast != slow && fake::joinWay == 6, "a player who does too gets a new connection");
+        Check(t.Reach(me, true) == fast && t.Reach(me) == slow, "and the old one stays as it was");
+        Sleep(500);
+        const std::string id = "steam: " + std::to_string(me);
+        auto said = [&](const std::string& w) {
+            std::lock_guard l(logs);
+            return std::count(lines.begin(), lines.end(), id + w);
+        };
+        Check(said(" through a relay, 42 ms") > 0 && !said(" directly, 42 ms"), "the log names the route");
+        fake::relayed = false;
+        Sleep(500);
+        Check(said(" directly, 42 ms") > 0, "and when it changes");
+        t.Open(port, true);
+        Sleep(300);
+        Check(!fake::listenWay, "switching it off takes a new socket");
     }
     const ULONGLONG t2 = GetTickCount64();
     t.Stop();

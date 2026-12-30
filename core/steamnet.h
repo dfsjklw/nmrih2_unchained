@@ -45,6 +45,11 @@ struct Status {
     uint32_t reserved[63];
 };
 
+struct Quality {
+    int32_t state, ping;
+    uint8_t rest[112];
+};
+
 struct Changed {
     uint32_t handle;
     Status info;
@@ -76,8 +81,9 @@ struct Location {
     uint8_t b[512];
 };
 
-static_assert(sizeof(Identity) == 136 && sizeof(Status) == 696 && offsetof(Status, state) == 176 &&
-              offsetof(Changed, info) == 8 && offsetof(Message, user) == 152 && sizeof(Option) == 16);
+static_assert(sizeof(Identity) == 136 && sizeof(Status) == 696 && sizeof(Quality) == 120 &&
+              offsetof(Status, state) == 176 && offsetof(Changed, info) == 8 && offsetof(Message, user) == 152 &&
+              sizeof(Option) == 16);
 
 enum { Unreliable = 1, Reliable = 9, StateConnecting = 1, StateConnected = 3, StateClosed = 4 };
 
@@ -138,7 +144,7 @@ int Answer(uint64_t call, int kind, T& out) {
 struct Found {
     uint64_t id = 0;
     Info info;
-    bool part = false;
+    bool part = false, direct = false;
 };  // part: it doesn't all fit here, so ask the server before joining
 
 constexpr size_t kMostText = 7000;  // steam keeps 8192 bytes for a whole lobby
@@ -204,6 +210,7 @@ inline std::vector<Found> List(ULONGLONG ms = 8000) {  // blocks
         Rows rows;
         if (!Unpack(get(lobby, "info"), rows) || !Read(rows, f.info, e)) continue;
         f.part = get(lobby, "part") == "1";
+        f.direct = get(lobby, "direct") == "1";
         Location at{};
         const std::string where = get(lobby, "at");
         if (u && !where.empty() && where.size() < 1024 &&
@@ -223,12 +230,13 @@ public:
 
     ~Tunnel() { Stop(); }
 
-    bool Open(int port, bool listed) {
+    bool Open(int port, bool listed, bool direct = false) {
         if (!Sockets() || !Me()) return false;
         {
             std::lock_guard l(m_);
             port_ = port;
             listed_ = listed;
+            direct_ = direct;
         }
         Run();
         return true;
@@ -250,10 +258,11 @@ public:
     }
 
     // blocks. returns the port on this pc that leads there, or 0
-    int Reach(uint64_t id, ULONGLONG ms = 15000) {
+    int Reach(uint64_t id, bool direct = false, ULONGLONG ms = 15000) {
         if (!Sockets() || !id) return 0;
         auto w = std::make_shared<Wish>();
         w->id = id;
+        w->direct = direct;
         Run();
         std::unique_lock l(m_);
         wishes_.push_back(w);
@@ -293,7 +302,8 @@ private:
     struct Peer {
         uint32_t handle = 0;
         uint64_t id = 0;
-        bool ours = false, up = false;
+        bool ours = false, up = false, direct = false;
+        int way = 0;
         Socket udp, tcp;
         int port = 0;
         sockaddr_in game{};
@@ -306,7 +316,7 @@ private:
     struct Wish {
         uint64_t id = 0;
         int port = 0;
-        bool done = false, tried = false;
+        bool done = false, tried = false, direct = false;
         std::condition_variable cv;
     };
 
@@ -320,7 +330,7 @@ private:
     std::mutex m_;
     std::condition_variable cv_;
     std::thread thread_;
-    bool stop_ = false, listed_ = false;
+    bool stop_ = false, listed_ = false, direct_ = false;
     int port_ = 0;
     std::map<int, uint64_t> who_;
     std::deque<std::shared_ptr<Wish>> wishes_;
@@ -329,6 +339,7 @@ private:
     std::vector<Peer> peers_;
     uint32_t listen_ = 0;
     int open_ = 0;
+    bool openDirect_ = false;
     uint64_t lobby_ = 0, making_ = 0;
     ULONGLONG lobbyAt_ = 0;
     std::map<std::string, std::string> told_;  // only the thread touches these
@@ -354,10 +365,12 @@ private:
 
     static std::vector<Option>
     // 24, 25: how long to wait. 9: bytes that may queue. 10, 11: bytes a second, steam takes the lower one after the
-    // first loss. 104: only steam's relays. 201: the callback
-    Options() {
+    // first loss. 104: 0 is only steam's relays, 6 shows the other side our addresses and takes the faster way. 201:
+    // the callback
+    Options(bool direct) {
         std::vector<Option> o;
-        for (auto [k, v] : {std::pair{24, 12000}, {25, 15000}, {9, 2 << 20}, {10, 4 << 20}, {11, 16 << 20}, {104, 0}}) {
+        for (auto [k, v] :
+             {std::pair{24, 12000}, {25, 15000}, {9, 2 << 20}, {10, 4 << 20}, {11, 16 << 20}, {104, direct ? 6 : 0}}) {
             Option x{};
             x.what = k;
             x.type = 1;
@@ -617,21 +630,22 @@ private:
         for (uint16_t id : gone) Forget(p, id);
     }
 
-    void Serve(bool on, int port) {
+    void Serve(bool on, int port, bool direct) {
         void* so = Sockets();
-        if (on && !listen_) {
-            Warm();
-            auto o = Options();
-            listen_ = Call<uint32_t>("SteamAPI_ISteamNetworkingSockets_CreateListenSocketP2P", 0, so, 0, int(o.size()),
-                                     static_cast<const Option*>(o.data()));
-            open_ = port;
-            Say(listen_ ? "steam: players can connect" : "steam: could not open the server");
-        }
-        if (!on && listen_) {
+        if (listen_ && (!on || direct != openDirect_)) {
             for (auto& p : peers_)
                 if (!p.ours) Drop(p, "the server closed");
             Call<bool>("SteamAPI_ISteamNetworkingSockets_CloseListenSocket", false, so, listen_);
             listen_ = 0;
+        }
+        if (on && !listen_) {
+            Warm();
+            auto o = Options(direct);
+            listen_ = Call<uint32_t>("SteamAPI_ISteamNetworkingSockets_CreateListenSocketP2P", 0, so, 0, int(o.size()),
+                                     static_cast<const Option*>(o.data()));
+            open_ = port;
+            openDirect_ = direct;
+            Say(listen_ ? "steam: players can connect" : "steam: could not open the server");
         }
     }
 
@@ -684,8 +698,11 @@ private:
         }  // steam was away for a while
         bool part = false;
         const std::string text = Brief(info(), part);
-        std::map<std::string, std::string> say{
-            {"unchained", g_tag}, {"host", std::to_string(Me())}, {"info", text}, {"part", part ? "1" : ""}};
+        std::map<std::string, std::string> say{{"unchained", g_tag},
+                                               {"host", std::to_string(Me())},
+                                               {"info", text},
+                                               {"part", part ? "1" : ""},
+                                               {"direct", openDirect_ ? "1" : ""}};
         if (void* u = Utils()) {
             Location at{};
             char s[1024]{};
@@ -724,6 +741,7 @@ private:
                 Peer n;
                 n.handle = e.handle;
                 n.id = e.id;
+                n.direct = openDirect_;
                 n.used = GetTickCount64();
                 if (!listen_ || !e.id || guests >= 64 || same >= 3 || (allow && !allow(e.id)) || !ToGame(n) ||
                     Call<int>("SteamAPI_ISteamNetworkingSockets_AcceptConnection", 2, so, e.handle) != 1) {
@@ -742,6 +760,23 @@ private:
         }
     }
 
+    void Ways() {  // steam changes its mind on the go
+        for (auto& p : peers_) {
+            Status s{};
+            Quality q{};
+            if (!p.direct || !p.up || p.dead ||
+                !Call<bool>("SteamAPI_ISteamNetworkingSockets_GetConnectionInfo", false, Sockets(), p.handle, &s) ||
+                Call<int>("SteamAPI_ISteamNetworkingSockets_GetConnectionRealTimeStatus", 2, Sockets(), p.handle, &q, 0,
+                          static_cast<void*>(nullptr)) != 1 ||
+                q.ping < 0)
+                continue;
+            const int way = s.relay || s.flags & 16 ? 1 : 2;
+            if (std::exchange(p.way, way) != way)
+                Say("steam: " + std::to_string(p.id) + (way == 1 ? " through a relay, " : " directly, ") +
+                    std::to_string(q.ping) + " ms");
+        }
+    }
+
     void Grant() {  // wakes whoever waits in Reach
         std::vector<std::shared_ptr<Wish>> w;
         {
@@ -750,8 +785,8 @@ private:
             w.assign(wishes_.begin(), wishes_.end());
         }
         for (auto& x : w) {
-            auto p =
-                std::find_if(peers_.begin(), peers_.end(), [&](auto& y) { return y.ours && y.id == x->id && !y.dead; });
+            auto p = std::find_if(peers_.begin(), peers_.end(),
+                                  [&](auto& y) { return y.ours && y.id == x->id && y.direct == x->direct && !y.dead; });
             int port = -1;
             if (p == peers_.end() && !x->tried) {
                 x->tried = true;
@@ -759,12 +794,13 @@ private:
                 Peer n;
                 n.ours = true;
                 n.id = x->id;
+                n.direct = x->direct;
                 n.used = GetTickCount64();
                 Identity who;
                 who.type = 16;
                 who.size = 8;
                 who.id = x->id;
-                auto o = Options();
+                auto o = Options(x->direct);
                 const bool local = Local(n);
                 if (local)
                     n.handle = Call<uint32_t>("SteamAPI_ISteamNetworkingSockets_ConnectP2P", 0, Sockets(),
@@ -796,7 +832,7 @@ private:
         bool quick = false;
         ULONGLONG listAt = 0;
         for (;;) {
-            bool stop, listed;
+            bool stop, listed, direct;
             int port;
             {
                 std::unique_lock l(m_);
@@ -805,12 +841,14 @@ private:
                 stop = stop_;
                 port = port_;
                 listed = listed_;
+                direct = direct_;
             }
-            Serve(port && !stop, port);
+            Serve(port && !stop, port, direct);
             const ULONGLONG now = GetTickCount64();
             if (now >= listAt || stop || (!port && lobby_)) {
                 listAt = now + 200;
                 List(port && listed && !stop);
+                Ways();
             }
             Events();
             Grant();

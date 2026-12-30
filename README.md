@@ -57,6 +57,7 @@ The key left of 1 opens the console.
 - To host a public server, untick **PLAY SOLO** on the HOME screen and press **DEPLOY**, or go to **SERVERS > HOST**
 - To join someone else's server, go to **SERVERS**, select an entry, and press **JOIN**
 - Connections go through Steam, so you don't have to forward ports and your IP stays hidden.
+  For a lower ping, the host and the player can both tick **Direct connection**, which shows them each other's IP
   If you untick **Use Steam networking**, players outside your network need your address, and you need to forward port 7777 (TCP and UDP)
 - To run a server without a player, use `"NMRiH2 Unchained.exe" --server`. It still needs Steam signed in to an account that owns the game.
   The settings are in [docs\servers.md](docs/servers.md)

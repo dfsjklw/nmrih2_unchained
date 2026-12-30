@@ -23,8 +23,8 @@ struct Tile {
 static struct {
     void *root = nullptr, *head = nullptr, *list = nullptr, *title = nullptr, *side = nullptr, *address = nullptr,
          *add = nullptr, *refresh = nullptr, *host = nullptr, *back = nullptr, *status = nullptr, *isPublic = nullptr,
-         *viaSteam = nullptr, *open = nullptr, *most = nullptr, *veil = nullptr, *window = nullptr, *bar = nullptr,
-         *progress = nullptr, *over = nullptr, *views = nullptr;
+         *viaSteam = nullptr, *direct = nullptr, *open = nullptr, *most = nullptr, *veil = nullptr, *window = nullptr,
+         *bar = nullptr, *progress = nullptr, *over = nullptr, *views = nullptr;
     bool fresh = false, active = false, mods = false, asked = false;
     double shown = 0;
     std::vector<Field> fixed, fields;
@@ -253,7 +253,7 @@ static void FillSide() {
     const auto& s = g_ui.s;
     Ask(p.side, "ClearChildren");
     p.fields.clear();
-    p.isPublic = p.viaSteam = p.open = p.most = nullptr;
+    p.isPublic = p.viaSteam = p.direct = p.open = p.most = nullptr;
     std::erase_if(p.buttons, [](auto& b) {
         const int i = b.second;
         return i == ui::JoinIt || i == ui::Forget || i == ui::Leave || i == ui::HostStart || i == ui::HostDifficulty;
@@ -265,6 +265,11 @@ static void FillSide() {
         Put(row, b, {8, 8, 8, 8});
         return b;
     };
+    auto direct = [&](bool enabled) {
+        void* o = Option(lang::T(L"servers.direct", L"Direct connection"), Checkbox(s.direct, enabled, &p.direct));
+        Say(o, "SetToolTipText", lang::T(L"servers.direct_tip", L"Lower ping, but shows your IP to the other side"));
+        Put(p.side, o);
+    };
     if (Hosting()) {
         Say(p.title, "SetDividerText", lang::T(L"servers.host.title", L"HOST"));
         Put(p.side, Option(lang::T(L"servers.host.public", L"Public"), Checkbox(s.isPublic, !s.hosting, &p.isPublic)));
@@ -275,6 +280,7 @@ static void FillSide() {
         if (s.isPublic) {
             Put(p.side, Option(lang::T(L"servers.host.steam", L"Use Steam networking"),
                                Checkbox(s.viaSteam, !s.hosting, &p.viaSteam)));
+            if (s.viaSteam) direct(!s.hosting);
             Put(p.side,
                 Option(lang::T(L"servers.host.open", L"Allow client mods"), Checkbox(s.open, !s.hosting, &p.open)));
         }
@@ -320,6 +326,7 @@ static void FillSide() {
             Put(mods, Sized(all, 0, 56), {0, 0, 12, 4});
         }
         Put(p.side, mods, {}, Fill, VFill, 1);
+        if (g_ui.known[size_t(s.server)].direct && !s.inSession) direct(true);
         if (s.needsPassword && !s.inSession)
             Put(p.side, Input(ui::FieldPassword, lang::T(L"servers.hint.password", L"Password"), p.fields),
                 {8, 8, 8, 8});
@@ -553,6 +560,7 @@ static void Tick() {
     }
     if (p.isPublic && Ask(p.isPublic, "IsChecked").get<bool>(0) != s.isPublic) Click(ui::HostPublic);
     if (p.viaSteam && Ask(p.viaSteam, "IsChecked").get<bool>(0) != s.viaSteam) Click(ui::HostSteam);
+    if (p.direct && Ask(p.direct, "IsChecked").get<bool>(0) != s.direct) Click(ui::Direct);
     if (p.open && Ask(p.open, "IsChecked").get<bool>(0) != s.open) Click(ui::HostOpen);
     if (p.most) {
         if (std::exchange(p.fresh, false)) {
@@ -598,14 +606,16 @@ static void Tick() {
             if (id >= ui::Server) Choose(w, id == (Hosting() ? ui::Map + s.map : ui::Server + s.server));
     if (Hosting())
         key = std::wstring(L"host") + (s.isPublic ? L"1" : L"0") + (s.hosting ? L"1" : L"0") +
-              std::to_wstring(s.difficulty);
+              (s.viaSteam ? L"1" : L"0") + std::to_wstring(s.difficulty);
     else {
         key = std::to_wstring(s.server) + s.serverTitle + L"|" + s.serverAbout + (s.canJoin ? L"j" : L"") +
               (s.canForget ? L"f" : L"") + (s.needsPassword ? L"p" : L"") + (s.inSession ? L"s" : L"");
         for (auto& m : s.serverMods) key += L"|" + m;
-        if (s.server >= 0 && s.server < int(g_ui.known.size()))
+        if (s.server >= 0 && s.server < int(g_ui.known.size())) {
+            if (g_ui.known[size_t(s.server)].direct) key += L"|d";
             for (auto& m : g_ui.known[size_t(s.server)].info.mods)
                 if (const Mod* x = needs::Find(Wide(m.id))) key += L"|" + x->version;
+        }
     }
     if (key != p.sideKey) {
         p.sideKey = key;

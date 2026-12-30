@@ -1415,6 +1415,11 @@ int wmain(int argc, wchar_t** argv) {
         g_ui.s.hostName = L"Test server";
         g_ui.s.hostPassword = L"pw";
         Check(g_ui.s.viaSteam && !g_ui.s.open, "Steam networking is on and client mods are off by default");
+        Check(!g_ui.s.direct, "direct connections are off by default");
+        Click(ui::Direct);
+        Check(g_ui.s.direct && Ini(MainIni(), L"LocalServer", L"DirectConnection") == L"1", "and can be allowed");
+        Click(ui::Direct);
+        Check(!g_ui.s.direct && Ini(MainIni(), L"LocalServer", L"DirectConnection") == L"0", "and taken back");
         Click(ui::HostSteam);
         Check(!g_ui.s.viaSteam && Ini(MainIni(), L"LocalServer", L"SteamNetworking") == L"0", "and can change");
         Click(ui::HostStart);

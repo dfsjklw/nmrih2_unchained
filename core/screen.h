@@ -53,6 +53,7 @@ static void Listed(const std::vector<p2p::Found>& found) {
         k->busy = false;
         k->ok = true;
         k->part = f.part;
+        k->direct = f.direct;
         k->info = f.info;
         k->error.clear();
     }
@@ -144,6 +145,7 @@ static void LoadUi() {
     s.open = Ini(MainIni(), L"LocalServer", L"ClientMods", L"0") == L"1";
     s.asList = Ini(MainIni(), L"LocalServer", L"MapList", L"0") == L"1";
     s.viaSteam = Ini(MainIni(), L"LocalServer", L"SteamNetworking", L"1") != L"0";
+    s.direct = Ini(MainIni(), L"LocalServer", L"DirectConnection", L"0") == L"1";
     s.maxPlayers = std::clamp(int(Num(Ini(MainIni(), L"LocalServer", L"MaxPlayers"), 8)), 2, 16);
 }
 
@@ -422,6 +424,7 @@ static bool OpenServer(std::wstring& why) {
         g_host.max = s.maxPlayers;
         g_host.open = s.open;
         g_host.viaSteam = s.viaSteam;
+        g_host.direct = s.direct;
         EndSession("hosting");
         g_host.title = m.first;
         if (!StartHosting(why)) return false;
@@ -542,6 +545,10 @@ static void Click(int id) {
             case ui::HostSteam:
                 s.viaSteam = !s.viaSteam;
                 save(L"SteamNetworking", s.viaSteam ? L"1" : L"0");
+                break;
+            case ui::Direct:
+                s.direct = !s.direct;
+                save(L"DirectConnection", s.direct ? L"1" : L"0");
                 break;
             case ui::HostLess:
             case ui::HostMore:

@@ -18,7 +18,7 @@ The game also signs in to Epic Online Services and brings PlayFab's voice librar
 ## Servers
 Matches are the game's own Unreal listen servers. Unchained adds what goes around them.
 - **Finding one.** With `Use Steam networking` on, a public server is a Steam lobby that holds its name, map and mods. The browser asks Steam for those, and your network for local ones. There is no master server for us to forget to pay for.
-- **Getting there.** A tunnel over Steam's peer-to-peer networking carries the game's UDP traffic and a small TCP channel on the same port number (7777). It goes through Steam's relays, so nobody learns anybody's IP address.
+- **Getting there.** A tunnel over Steam's peer-to-peer networking carries the game's UDP traffic and a small TCP channel on the same port number (7777). It goes through Steam's relays, so nobody learns anybody's IP address. If the host and the player both tick **Direct connection**, Steam also tries a direct route and uses the faster one.
 - **Getting in.** The client sends a Steam ticket, a proof of the password and hashes of its mods. The host checks all three, waits for Steam to confirm the ticket, and hands out a pass that works once and lasts two minutes. This exchange is encrypted (ECDH P-256, AES-GCM), also when you join by address.
 - **Trust.** The host decides the match, as in the original game. Admin rights need a join through Steam, since a server you visited could show your ticket to another one.
 
