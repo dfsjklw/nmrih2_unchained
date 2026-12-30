@@ -226,7 +226,11 @@ static void Enable(void* w, bool on) { Ask(w, "SetIsEnabled", on); }
 static void Show(void* w, bool on, Look look = Shown) { Ask(w, "SetVisibility", uint8_t(on ? look : Collapsed)); }
 
 static void Tip(void* w, const std::wstring& t) {
-    Say(w, "SetToolTipText", t);
+    void *tip = Make("W_TextTooltip_C"), *box = New("SizeBox");
+    Ask(box, "SetMaxDesiredWidth", 512.f);
+    Put(box, Words(t, "CSS_BodyText_C", true), {16, 16, 16, 16});
+    Ask(tip, "SetContent", box);
+    Ask(w, "SetToolTip", tip);
     Show(w, true);  // or the mouse goes right through it
 }
 
@@ -707,7 +711,7 @@ static void FillSide() {
     void* row = New("HorizontalBox");
     if (Address(m->url)) {
         void* w = Push(lang::T(L"mods.website", L"WEBSITE"), Visit);
-        Say(w, "SetToolTipText", m->url);
+        Tip(w, m->url);
         Put(row, w, {0, 0, 16, 0});
     }
     if (!m->settings.empty() && !Fixed(*m))
@@ -735,7 +739,7 @@ static bool NewLanguage() {
 static bool Build(void* (*servers)()) {
     static const std::vector<const char*> needed{"CanvasPanel", "VerticalBox", "HorizontalBox", "Overlay", "SizeBox",
                                                  "ScrollBox", "ScaleBox", "Image", "EditableText", "BackgroundBlur",
-                                                 "W_Header_Popup_C", "TextBlock", "CommonTextBlock",
+                                                 "W_Header_Popup_C", "W_TextTooltip_C", "TextBlock", "CommonTextBlock",
                                                  "W_Option_CheckBox_C", "W_Option_Slider_C", "W_ButtonBase_C",
                                                  "W_Button_Primary_C", "WBP_Inventory_Divider_C",
                                                  "CSS_Inventory_Title_C", "CSS_BodyText_C", "CSS_BodyText_14_C",

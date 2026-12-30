@@ -277,7 +277,7 @@ static void FillSide() {
                 void* o = Option(lang::T(L"servers.host.direct", L"Allow direct connections"),
                                  Checkbox(s.direct, !s.hosting, &p.direct));
                 Tip(o, lang::T(L"servers.host.direct_tip",
-                               L"Can lower ping. You and your players can see each other's IP"));
+                               L"Routes traffic directly between you and your players when possible. This can improve the connection, but you and your players can see each other's IP"));
                 Put(p.side, o);
             }
             Put(p.side,
@@ -456,7 +456,7 @@ static void* Build() {
     for (auto& [t, id] : {std::pair{lang::T(L"servers.view.grid", L"Grid"), ui::HostGrid},
                           std::pair{lang::T(L"servers.view.list", L"List"), ui::HostList}}) {
         void* c = Sized(Plate(Blocks(id == ui::HostGrid ? 2 : 1), id, false, 38), 48, 0);
-        Say(c, "SetToolTipText", t);
+        Tip(c, t);
         Put(p.views, c, {0, 0, 4, 0});
     }
     Show(p.views, false);
