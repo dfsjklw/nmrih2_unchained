@@ -1911,6 +1911,7 @@ int wmain(int argc, wchar_t** argv) {
         Check(engineLine.empty(), "nor fog and light changed from the console");
         bridge::runConsole(L"t.MaxFPS 60");
         Check(engineLine == L"t.MaxFPS 60", "the frame rate limit is fine");
+        Check(!bridge::runLua(L"x = 1"), "no lua from the console on somebody else's server");
         {
             std::lock_guard l(tl);
             theirs.map = "Flooded";

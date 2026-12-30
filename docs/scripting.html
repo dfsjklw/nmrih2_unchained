@@ -56,6 +56,7 @@ mark { background: #6b2620; color: inherit; }
 <script type="text/plain" id="api">
 # Start
 > A mod is a folder in game\Unchained\mods with a mod.ini, Luau scripts and assets. A script can have up to 400 KB. Type !reload after a change. Unchained\unchained.log lists errors with file and line. 100 units are one metre.
+> To try something without a file, type lua and a line of code in the console while you host: lua print(GetMap()). It runs as a server script. Globals, events and timers last until the map changes or you type !reload.
 	-- server\hello.luau
 	AddCommand("hello", function(player, args)
 	    Everyone:ShowMessage(`{player.name} says hello`)

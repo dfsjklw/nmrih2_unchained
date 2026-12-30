@@ -168,6 +168,23 @@ public:
         return ok = good;
     }
 
+    // a line from the console, with the same globals as the lines before
+    void Do(const std::string& line) {
+        if (!ok || depth_ >= kDeep) return;
+        const std::string code = Compile(line.data(), line.size());
+        Begin();
+        const bool fine = Guard(threads_[depth_++], [&](lua_State* L) {
+            lua_getref(L, fault_);
+            lua_getref(L, own_);
+            if (luau_load(L, ("=" + name).c_str(), code.data(), code.size(), 2))
+                host.log(Str(L, -1).substr(0, 500));
+            else
+                lua_pcall(L, 0, 0, 1);
+        });
+        if (!fine) host.log("out of memory");
+        --depth_;
+    }
+
     // true stops it
     bool Fire(const std::string& event, int id, const std::string& text) {
         return Yes("fire", [&](lua_State* L) {
@@ -1517,6 +1534,21 @@ public:
         if (std::any_of(plugins.begin(), plugins.end(), [](auto& p) { return p->Busy(); }))
             retired.push_back(std::move(plugins));
         plugins.clear();
+        console_ = nullptr;
+    }
+
+    // runs until the map changes or scripts reload, and hears events like the others
+    void Do(const std::string& line, const std::function<void(const std::string&)>& say,
+            const std::filesystem::path& data) {
+        if (!console_) {
+            shell_ = host;
+            shell_.log = [say](const std::string& s) { say(s.starts_with("console: ") ? s.substr(9) : s); };
+            auto p = std::make_unique<Plugin>(shell_, data);
+            if (!p->Load("console", "")) return;
+            console_ = p.get();
+            plugins.push_back(std::move(p));
+        }
+        console_->Do(line);
     }
 
     size_t Count() const { return plugins.size() - (builtin.empty() || plugins.empty() ? 0 : 1); }
@@ -1618,6 +1650,8 @@ public:
     }
 
 private:
+    Host shell_;
+    Plugin* console_ = nullptr;
     std::vector<std::unique_ptr<Plugin>> plugins;
     std::vector<std::vector<std::unique_ptr<Plugin>>> retired;
 };

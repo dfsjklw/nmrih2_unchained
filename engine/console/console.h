@@ -78,7 +78,8 @@ inline Str KeyName(int vk) {
     return L"?";
 }
 
-// "a b; c" is two commands. quotes keep spaces and semicolons together, // starts a comment
+// "a b; c" is two commands. quotes keep spaces and semicolons together, // starts a comment.
+// lua gets its line untouched
 inline std::vector<Args> Split(const Str& line) {
     std::vector<Args> out(1);
     Str cur;
@@ -102,9 +103,15 @@ inline std::vector<Args> Split(const Str& line) {
             if (!out.back().empty()) out.emplace_back();
         } else if (c == L'/' && i + 1 < line.size() && line[i + 1] == L'/' && !any) {
             while (i + 1 < line.size() && line[i + 1] != L'\n') ++i;
-        } else if (c == L' ' || c == L'\t')
+        } else if (c == L' ' || c == L'\t') {
             word();
-        else {
+            if (out.back().size() == 1 && menu::Lower(out.back()[0]) == L"lua") {
+                const size_t end = std::min(line.find_first_of(L"\r\n", i), line.size());
+                cur = menu::Trim(line.substr(i, end - i));
+                any = !cur.empty();
+                i = end - 1;
+            }
+        } else {
             cur += c;
             any = true;
         }

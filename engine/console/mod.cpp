@@ -487,6 +487,12 @@ static void Commands() {
     g_con.commands[L"maps"] = {L"List the game's maps", [](const con::Args&) {
                                    for (auto& m : Maps()) Print(L"  " + m.first);
                                }};
+    g_con.commands[L"lua"] = {L"lua <code>: run a line of Luau on the server", [](const con::Args& a) {
+                                  if (a.size() < 2)
+                                      Print(L"lua <code>");
+                                  else if (!bridge::runLua || !bridge::runLua(con::Join(a, 1)))
+                                      Print(L"lua only works while you host a map.");
+                              }};
     g_con.commands[L"quit"] = {L"Close the game", [](const con::Args&) {
                                    if (HWND w = overlay::GameWindow()) PostMessageW(w, WM_CLOSE, 0, 0);
                                }};
@@ -660,6 +666,7 @@ bool Load(const UnchainedApi* api, void* self) {
     Commands();
     if (!ammo) g_cheats.erase(L"infinite_ammo");
     bridge::addCommand = Register;
+    bridge::print = Print;
     bridge::runConsole = [](const std::wstring& l) { g_con.Execute(l); };
     bridge::cheat = [](const std::wstring& l) {
         const auto a = con::Split(l);
