@@ -20,6 +20,9 @@ end
 function FindComponents(name)
     return engine("findcomponents", 0, name) or {}
 end
+function FindWidgets(name)
+    return engine("findwidgets", 0, name) or {}
+end
 function FindActor(name)
     return FindActors(name)[1]
 end

@@ -566,6 +566,10 @@ FindActors(class) -> list :: Lists the actors of a class, such as "KDoorBase".
 FindActor(class) -> Entity or nil
 GetActorsNear(class, at, radius) -> list :: Lists actors, nearest first.
 FindComponents(class) -> list :: Lists the components of a class. The search is slow.
+FindWidgets(class) -> list :: Lists the UI widgets of a class, hidden ones too. The search is slow. Widgets are read-only and text boxes are off limits.
+	for _, w in FindWidgets("WBP_TitleScreen_C") do
+	    print(w:GetName(), w:Call("IsVisible"))
+	end
 FindClasses(text) -> list :: Finds class names that contain the text.
 SpawnActor(class, at, angles, scale) -> Entity or nil :: Spawns an actor by class, such as "BP_Name_C" or a "/Game/..." path.
 GetGameMode() -> Entity
