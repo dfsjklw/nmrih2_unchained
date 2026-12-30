@@ -264,7 +264,8 @@ static void StopDownload() {
 }
 
 static void Dialog(std::wstring title, std::vector<std::wstring> lines, std::wstring yes = {},
-                   std::wstring no = L"OK") {
+                   std::wstring no = {}) {
+    if (no.empty()) no = lang::T("dlg.btn.ok", L"OK");
     auto& s = g_ui.s;
     StopDownload();
     g_ui.yes = nullptr;
@@ -320,7 +321,8 @@ static void Enter(net::Address at, std::string password, net::Info theirs) {
     uint32_t handle = 0;
     const std::string ticket = steam::Ticket(handle);
     if (!me || ticket.empty()) {
-        Dialog(L"CANNOT JOIN", {L"Steam is not running."});
+        Dialog(lang::T("dlg.cannot_join", L"CANNOT JOIN"),
+               {lang::T("dlg.steam_not_running", L"Steam is not running.")});
         return;
     }
     net::Join j;
@@ -372,7 +374,7 @@ static void Enter(net::Address at, std::string password, net::Info theirs) {
                     return;
                 }
                 EndSession("could not join");
-                Dialog(L"CANNOT JOIN", Fold(Wide(error)));
+                Dialog(lang::T("dlg.cannot_join", L"CANNOT JOIN"), Fold(Wide(error)));
                 return;
             }
             if (g_session.on) {
@@ -399,7 +401,7 @@ static void Enter(net::Address at, std::string password, net::Info theirs) {
 
 static void Download(net::Address at, std::string password, net::Info theirs, std::vector<net::ModInfo> mods,
                      uint64_t bytes) {
-    Dialog(L"DOWNLOADING", {L"..."}, {}, L"CANCEL");
+    Dialog(lang::T("dlg.downloading", L"DOWNLOADING"), {L"..."}, {}, lang::T("servers.btn.cancel", L"CANCEL"));
     const auto now = g_ui.down = std::make_shared<share::Progress>();
     now->total = bytes;
     Log("downloading %d mods, %.1f MB", int(mods.size()), double(bytes) / 1048576);
@@ -435,7 +437,7 @@ static void Download(net::Address at, std::string password, net::Info theirs, st
             if (why.empty())
                 Enter(at, password, theirs);
             else if (why != "cancelled")
-                Dialog(L"CANNOT JOIN", Fold(Wide(why)));
+                Dialog(lang::T("dlg.cannot_join", L"CANNOT JOIN"), Fold(Wide(why)));
         });
     });
 }
@@ -488,8 +490,8 @@ static void JoinChosen(bool agreed) {
         std::vector<std::wstring> l;
         for (size_t i = 0; i < p.missing.size() && i < 10; ++i) l.push_back(p.missing[i]);
         l.push_back(L"");
-        l.push_back(L"Only install mods you trust.");
-        Dialog(L"MODS MISSING", l);
+        l.push_back(lang::T("dlg.trust_warn", L"Only install mods you trust."));
+        Dialog(lang::T("dlg.mods_missing", L"MODS MISSING"), l);
         g_ui.plan = p;
         g_ui.syncing = true;
         return;
@@ -498,16 +500,21 @@ static void JoinChosen(bool agreed) {
         std::vector<std::wstring> l;
         for (size_t i = 0; i < p.on.size() && i < 8; ++i) l.push_back(L"+ " + p.on[i]);
         for (size_t i = 0; i < p.off.size() && i < 8; ++i) l.push_back(L"- " + p.off[i]);
-        if (p.values) l.push_back(L"~ " + std::to_wstring(p.values) + (p.values == 1 ? L" setting" : L" settings"));
+        if (p.values)
+            l.push_back(L"~ " + std::to_wstring(p.values) + L" " +
+                        lang::T(p.values == 1 ? "dlg.setting" : "dlg.settings",
+                                p.values == 1 ? L"setting" : L"settings"));
         g_ui.chosen = k.info;
-        Dialog(L"SYNC MODS", l, L"SYNC & JOIN", L"CANCEL");
+        Dialog(lang::T("dlg.sync_mods", L"SYNC MODS"), l, lang::T("servers.btn.sync_join", L"SYNC & JOIN"),
+               lang::T("servers.btn.cancel", L"CANCEL"));
         g_ui.plan = p;
         g_ui.syncing = true;
         return;
     }
     if (!p.fetch.empty()) {
         if (Agreed(k.info) != Agreed(g_ui.chosen)) {
-            Dialog(L"CANNOT JOIN", {L"Server settings changed, retry"});
+            Dialog(lang::T("dlg.cannot_join", L"CANNOT JOIN"),
+                   {lang::T("dlg.settings_changed", L"Server settings changed, retry")});
             AskServer(k.a);
             return;
         }

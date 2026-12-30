@@ -24,6 +24,7 @@
 #include "../sdk/game.h"
 #include "../engine/bridge.h"
 #include "picture.h"
+#include "lang.h"
 #include "ui.h"
 #include "chat.h"
 
@@ -613,9 +614,12 @@ static void ReadMod(const std::wstring& id, const std::wstring& dir = {}) {
     m.dir = dir.empty() ? g_root + L"\\mods\\" + m.id : dir;
     const std::wstring ini = m.dir + L"\\mod.ini";
     if (!PathFileExistsW(ini.c_str())) return;
-    m.name = Ini(ini, L"Mod", L"Name", m.id.c_str());
+    std::map<std::string, std::wstring> modLang;
+    lang::LoadModFile(m.dir, modLang);
+    const std::string modId = Narrow(m.id);
+    m.name = lang::ModText(modId, "name", Ini(ini, L"Mod", L"Name", m.id.c_str()), &modLang);
     m.version = Ini(ini, L"Mod", L"Version");
-    m.about = Ini(ini, L"Mod", L"Description");
+    m.about = lang::ModText(modId, "description", Ini(ini, L"Mod", L"Description"), &modLang);
     m.url = Ini(ini, L"Mod", L"Url");
     const auto side = Ini(ini, L"Mod", L"Side");
     m.hidden = Ini(MainIni(), L"Hidden", m.id.c_str(), L"0") == L"1";
@@ -642,8 +646,9 @@ static void ReadMod(const std::wstring& id, const std::wstring& dir = {}) {
         if (wcsncmp(s, L"Setting.", 8)) continue;
         Setting t;
         t.key = s + 8;
-        t.label = Ini(ini, s, L"Label", s + 8);
-        t.help = Ini(ini, s, L"Help");
+        const std::string skey = Narrow(t.key);
+        t.label = lang::ModText(modId, "setting." + skey + ".label", Ini(ini, s, L"Label", s + 8), &modLang);
+        t.help = lang::ModText(modId, "setting." + skey + ".help", Ini(ini, s, L"Help"), &modLang);
         t.isBool = Ini(ini, s, L"Type") == L"bool";
         t.def = Num(Ini(ini, s, L"Default"), 0);
         t.min = t.isBool ? 0 : Num(Ini(ini, s, L"Min"), -1e9);
@@ -1081,6 +1086,7 @@ static LRESULT CALLBACK hkWndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case kStart: {
             g_window = w;
             const bool safe = GetEnvironmentVariableW(L"UNCHAINED_NO_MODS", nullptr, 0) != 0;
+            lang::Load(g_root, Ini(MainIni(), L"Launcher", L"Language"));
             if (safe)
                 Log("started without mods");
             else {

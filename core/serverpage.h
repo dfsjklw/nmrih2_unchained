@@ -265,22 +265,37 @@ static void FillSide() {
         return b;
     };
     if (Hosting()) {
-        Say(p.title, "SetDividerText", L"HOST");
-        Put(p.side, Option(L"Public", Checkbox(s.isPublic, !s.hosting, &p.isPublic)));
-        Put(p.side, Option(L"Difficulty", Button(ui::kDifficulties[s.difficulty], ui::HostDifficulty)));
+        Say(p.title, "SetDividerText", lang::T("servers.host.title", L"HOST"));
+        Put(p.side,
+            Option(lang::T("servers.host.public", L"Public").c_str(), Checkbox(s.isPublic, !s.hosting, &p.isPublic)));
+        Put(p.side,
+            Option(lang::T("servers.host.difficulty", L"Difficulty").c_str(),
+                   Button(lang::Difficulty(s.difficulty), ui::HostDifficulty)));
         if (s.isPublic) {
-            Put(p.side, Option(L"Use Steam networking", Checkbox(s.viaSteam, !s.hosting, &p.viaSteam)));
-            Put(p.side, Option(L"Allow client mods", Checkbox(s.open, !s.hosting, &p.open)));
+            Put(p.side,
+                Option(lang::T("servers.host.steam", L"Use Steam networking").c_str(),
+                       Checkbox(s.viaSteam, !s.hosting, &p.viaSteam)));
+            Put(p.side,
+                Option(lang::T("servers.host.open", L"Allow client mods").c_str(),
+                       Checkbox(s.open, !s.hosting, &p.open)));
         }
         if (s.isPublic && !s.hosting) {
             p.most = Make("W_Option_Slider_C");
             p.fresh = true;
-            Put(p.side, Option(L"Max players", Sized(p.most, 280, 0)));
-            Put(p.side, Input(ui::FieldHostName, L"Server name", p.fields), {8, 12, 8, 12});
-            Put(p.side, Input(ui::FieldHostPassword, L"Password", p.fields), {8, 0, 8, 12});
+            Put(p.side, Option(lang::T("servers.host.max_players", L"Max players").c_str(), Sized(p.most, 280, 0)));
+            Put(p.side, Input(ui::FieldHostName, lang::T("servers.hint.host_name", L"Server name").c_str(), p.fields),
+                {8, 12, 8, 12});
+            Put(p.side, Input(ui::FieldHostPassword, lang::T("servers.hint.host_password", L"Password").c_str(),
+                              p.fields),
+                {8, 0, 8, 12});
         }
         Put(p.side, New("SizeBox"), {}, Fill, VFill, 1);
-        Put(p.side, Sized(Button(s.isPublic ? L"START SERVER" : L"PLAY", ui::HostStart), 0, 72), {8, 8, 8, 8});
+        Put(p.side,
+            Sized(Button(s.isPublic ? lang::T("servers.btn.start", L"START SERVER")
+                                    : lang::T("servers.btn.play", L"PLAY"),
+                         ui::HostStart),
+                  0, 72),
+            {8, 8, 8, 8});
     } else if (s.server >= 0 && s.server < int(g_ui.known.size())) {
         Say(p.title, "SetDividerText", s.serverTitle);
         if (!s.serverAbout.empty()) text(s.serverAbout);
@@ -295,7 +310,10 @@ static void FillSide() {
             Put(about, Words(Wide(m.version), "CSS_BodyText_14_C"));
             Put(line, about, {14, 0, 8, 0}, Fill, Middle, 1);
             if (!have) {
-                void* t = Words(m.hash.empty() ? L"BY HAND" : x ? L"UPDATE" : L"DOWNLOAD", "CSS_BodyText_14_C");
+                void* t = Words(m.hash.empty() ? lang::T("servers.mod.by_hand", L"BY HAND")
+                                : x            ? lang::T("servers.mod.update", L"UPDATE")
+                                               : lang::T("servers.mod.download", L"DOWNLOAD"),
+                                "CSS_BodyText_14_C");
                 g.tints.push_back({t, m.hash.empty() ? kAlarm : kScript});
                 Put(line, t, {0, 0, 14, 0}, Right, Middle);
             }
@@ -304,15 +322,17 @@ static void FillSide() {
             Put(mods, Sized(all, 0, 56), {0, 0, 12, 4});
         }
         Put(p.side, mods, {}, Fill, VFill, 1);
-        if (s.needsPassword && !s.inSession) Put(p.side, Input(ui::FieldPassword, L"Password", p.fields), {8, 8, 8, 8});
+        if (s.needsPassword && !s.inSession)
+            Put(p.side, Input(ui::FieldPassword, lang::T("servers.hint.password", L"Password").c_str(), p.fields),
+                {8, 8, 8, 8});
         if (s.inSession)
-            push(L"LEAVE", ui::Leave);
+            push(lang::T("servers.btn.leave", L"LEAVE").c_str(), ui::Leave);
         else
-            Enable(push(L"JOIN", ui::JoinIt), s.canJoin);
-        if (s.canForget) push(L"FORGET", ui::Forget);
+            Enable(push(lang::T("servers.btn.join", L"JOIN").c_str(), ui::JoinIt), s.canJoin);
+        if (s.canForget) push(lang::T("servers.btn.forget", L"FORGET").c_str(), ui::Forget);
     } else {
         Say(p.title, "SetDividerText", L" ");
-        if (s.inSession) push(L"LEAVE", ui::Leave);
+        if (s.inSession) push(lang::T("servers.btn.leave", L"LEAVE").c_str(), ui::Leave);
     }
     Put(p.side, row, {}, Center);
 }
@@ -398,11 +418,11 @@ static void Question() {
     }
     Put(box, body, {24, 24, 24, 16}, Fill, VFill, height > 0 ? 1.f : 0.f);
     if (ready || g_ui.syncing) {
-        void* yes = Button(ready ? s.dialogYes : L"SYNC & JOIN", ui::Yes);
+        void* yes = Button(ready ? s.dialogYes : lang::T("servers.btn.sync_join", L"SYNC & JOIN"), ui::Yes);
         Enable(yes, ready);
         Put(row, yes, {8, 0, 8, 0});
     }
-    Put(row, Button(g_ui.syncing ? L"CANCEL" : s.dialogNo, ui::No), {8, 0, 8, 0});
+    Put(row, Button(g_ui.syncing ? lang::T("servers.btn.cancel", L"CANCEL") : s.dialogNo, ui::No), {8, 0, 8, 0});
     Put(box, row, {0, 0, 0, 24}, Center);
     Put(p.window, Sized(Paper(box, {}), width, height));
 }
@@ -423,14 +443,15 @@ static void* Build() {
         Put(p.head, width > 0 ? Sized(c, width, 0) : c, {0, 0, id == ByPing ? 0.f : 4.f, 0}, Fill, VFill,
             width > 0 ? 0.f : 1.f);
     };
-    head(L"SERVER", ByName, 0);
-    head(L"ADDRESS", ByAddress, kAddress);
-    head(L"MAP", ByMap, kMap);
-    head(L"PLAYERS", ByPlayers, kPlayers);
-    head(L"PING", ByPing, kPing + 24);
+    head(lang::T("servers.col.server", L"SERVER").c_str(), ByName, 0);
+    head(lang::T("servers.col.address", L"ADDRESS").c_str(), ByAddress, kAddress);
+    head(lang::T("servers.col.map", L"MAP").c_str(), ByMap, kMap);
+    head(lang::T("servers.col.players", L"PLAYERS").c_str(), ByPlayers, kPlayers);
+    head(lang::T("servers.col.ping", L"PING").c_str(), ByPing, kPing + 24);
     Put(left, p.head, {0, 0, 12, 8});
     p.views = New("HorizontalBox");
-    for (auto& [t, id] : {std::pair{L"Grid", ui::HostGrid}, std::pair{L"List", ui::HostList}}) {
+    for (auto& [t, id] : {std::pair{lang::T("servers.view.grid", L"Grid").c_str(), ui::HostGrid},
+                          std::pair{lang::T("servers.view.list", L"List").c_str(), ui::HostList}}) {
         void* c = Sized(Plate(Blocks(id == ui::HostGrid ? 2 : 1), id, false, 38), 48, 0);
         Say(c, "SetToolTipText", t);
         Put(p.views, c, {0, 0, 4, 0});
@@ -439,12 +460,12 @@ static void* Build() {
     Put(left, p.views, {kEdge, 0, 12, 0});
     p.list = New("ScrollBox");
     Put(left, p.list, {}, Fill, VFill, 1);
-    p.address = Sized(Input(ui::FieldAddress, L"Address", p.fixed), 320, 0);
+    p.address = Sized(Input(ui::FieldAddress, lang::T("servers.hint.address", L"Address").c_str(), p.fixed), 320, 0);
     Put(below, p.address, {0, 8, 8, 8}, Left, Middle);
-    p.add = Button(L"ADD", ui::Add);
-    p.refresh = Button(L"REFRESH", ui::Refresh);
-    p.host = Button(L"HOST", ui::TabHost);
-    p.back = Button(L"BACK", ui::TabServers);
+    p.add = Button(lang::T("servers.btn.add", L"ADD"), ui::Add);
+    p.refresh = Button(lang::T("servers.btn.refresh", L"REFRESH"), ui::Refresh);
+    p.host = Button(lang::T("servers.btn.host", L"HOST"), ui::TabHost);
+    p.back = Button(lang::T("servers.btn.back", L"BACK"), ui::TabServers);
     for (void* b : {p.add, p.refresh, p.back}) Put(below, b, {0, 8, 8, 8});
     p.status = Words(L"", "CSS_BodyText_C");
     Put(below, p.status, {12, 0, 0, 0}, Left, Middle, 1);
