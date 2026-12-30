@@ -1,93 +1,42 @@
-#include "../core/lang.h"
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
-
+#include "../core/lang.h"
 namespace fs = std::filesystem;
+static int g_fail;
 
-static int g_failed = 0;
-
-static void Check(bool ok, const char* what, int line) {
-    if (ok) return;
-    fprintf(stderr, "FAIL line %d: %s\n", line, what);
-    ++g_failed;
+static std::wstring Wide(const std::string& s) {
+    std::wstring w(s.size(), 0);
+    w.resize(size_t(MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), w.data(), int(w.size()))));
+    return w;
 }
 
-#define CHECK(x) Check((x), #x, __LINE__)
-
-static void WriteUtf8(const fs::path& p, const std::string& content) {
-    fs::create_directories(p.parent_path());
-    std::ofstream f(p, std::ios::binary);
-    f.write(content.data(), std::streamsize(content.size()));
+static void Check(bool ok, const char* what) {
+    if (!ok) ++g_fail;
+    printf("%s %s\n", ok ? "ok  " : "FAIL", what);
 }
 
 int main() {
-    // 1. SafeCode validation
-    CHECK(lang::SafeCode(L"en"));
-    CHECK(lang::SafeCode(L"zh-CN"));
-    CHECK(lang::SafeCode(L"pt_BR"));
-    CHECK(!lang::SafeCode(L""));
-    CHECK(!lang::SafeCode(L"../secret"));
-    CHECK(!lang::SafeCode(L"a/b"));
-    CHECK(!lang::SafeCode(L"a\\b"));
-    CHECK(!lang::SafeCode(L"zh CN"));
-
-    // 2. Real core/lang/zh-CN.ini
+    auto t = [](const wchar_t* key) { return std::wstring(lang::T(key, L"english")); };
+    lang::Load(L"core", L"");
+    Check(lang::g_text.empty() && t(L"tab.mods") == L"english", "english unless a language is set");
     lang::Load(L"core", L"zh-CN");
-    CHECK(lang::g_code == L"zh-CN");
-    CHECK(lang::T("tab.servers", L"Servers") == L"服务器");
-    CHECK(lang::T("TAB.MODS", L"Mods") == L"模组");
-    CHECK(lang::Difficulty(0) == L"新手");
-    CHECK(lang::Difficulty(4) == L"地狱");
-    CHECK(lang::Difficulty(99) == L"普通");
-    CHECK(lang::T("missing.key", L"Fallback") == L"Fallback");
-    CHECK(lang::ModText("progression", "name", L"Progression") == L"成长系统");
-    CHECK(lang::ModText("progression", "setting.XP.label", L"XP") == L"经验倍率");
+    Check(t(L"tab.mods") == L"模组" && t(L"diff.4") == L"地狱", "the chinese file is read");
+    Check(lang::Error(L"Broken pak") != L"Broken pak" && lang::Error(L"Needs X") == L"Needs X",
+          "errors go by their text");
+    const auto p = lang::Read(L"mods\\progression");
+    Check(lang::Find(p, L"mod.name", L"") == L"成长系统" && lang::Find(p, L"setting.XP.label", L"") == L"经验倍率",
+          "a mod brings its own");
 
-    // 3. Synthetic INI edge cases: BOM, comments, spaces around '=', \n unescape, zh-TW -> zh-CN fallback, per-mod overrides
-    const fs::path tmp = fs::temp_directory_path() / L"unchained_test_lang";
-    std::error_code ec;
-    fs::remove_all(tmp, ec);
-
-    WriteUtf8(tmp / L"lang" / L"zh-CN.ini",
-              "\xEF\xBB\xBF; comment\r\n"
-              "# another comment\r\n"
-              "[UI]\r\n"
-              "  spaced.key =   你好世界  \r\n"
-              "multi.line=第一行\\n第二行\r\n"
-              "[Mod.demo]\r\n"
-              "Name = 全局名称\r\n"
-              "Description = 全局简介\r\n"
-              "Setting.Speed.Label = 全局速度\r\n");
-
-    WriteUtf8(tmp / L"mods" / L"demo" / L"lang" / L"zh-CN.ini",
-              "[Mod]\r\n"
-              "Name = 模组自带名称\r\n"
-              "[Setting.Speed]\r\n"
-              "Label = 模组自带速度\r\n"
-              "Help = 第一行\\n第二行\r\n");
-
-    // zh-TW falls back to zh-CN when zh-TW.ini does not exist
-    lang::Load(tmp.wstring(), L"zh-TW");
-    CHECK(lang::g_code == L"zh-CN");
-    CHECK(lang::T("spaced.key", L"fallback") == L"你好世界");
-    CHECK(lang::T("multi.line", L"fallback") == L"第一行\n第二行");
-
-    // Per-mod overrides global, and missing per-mod fields fall back to global, then default
-    std::map<std::string, std::wstring> perMod;
-    lang::LoadModFile((tmp / L"mods" / L"demo").wstring(), perMod);
-    CHECK(lang::ModText("demo", "name", L"Default", &perMod) == L"模组自带名称");
-    CHECK(lang::ModText("demo", "description", L"Default", &perMod) == L"全局简介");
-    CHECK(lang::ModText("demo", "setting.Speed.label", L"Speed", &perMod) == L"模组自带速度");
-    CHECK(lang::ModText("demo", "setting.Speed.help", L"Help", &perMod) == L"第一行\n第二行");
-    CHECK(lang::ModText("demo", "setting.Other.label", L"Other", &perMod) == L"Other");
-
-    // Invalid configured language falls back to English
-    lang::Load(tmp.wstring(), L"../zh-CN");
-    CHECK(lang::g_code == L"en");
-    CHECK(lang::T("spaced.key", L"English") == L"English");
-
-    fs::remove_all(tmp, ec);
-    if (!g_failed) printf("test_lang ok\n");
-    return g_failed ? 1 : 0;
+    const fs::path tmp = L"build\\langtest";
+    fs::create_directories(tmp / L"lang");
+    std::ofstream(tmp / L"lang\\xx.ini", std::ios::binary)
+        << "\xEF\xBB\xBF[A]\r\n; k=no\r\n  Some Key =  a = 1\\nb  \r\nnonsense\r\n"
+           "[B]\r\nSome Key=2";
+    lang::Load(tmp, L"xx");
+    Check(lang::g_text == lang::Table{{L"a.some key", L"a = 1\nb"}, {L"b.some key", L"2"}},
+          "bom, comments, spaces and line breaks");
+    lang::Load(tmp, L"yy");
+    Check(t(L"a.some key") == L"english", "a language without a file stays english");
+    printf("lang: %d failures\n", g_fail);
+    return g_fail != 0;
 }

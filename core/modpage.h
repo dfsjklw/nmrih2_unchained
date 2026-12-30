@@ -377,7 +377,7 @@ static void* Grip() {
 }
 
 static const wchar_t* Kind(const Mod& m) {
-    return m.native ? L"C++" : m.paks.empty() ? L"LUAU" : lang::T("mods.tag.pak", L"PAK").c_str();
+    return m.native ? L"C++" : m.paks.empty() ? L"LUAU" : lang::T(L"mods.tag.pak", L"PAK");
 }
 
 static void FillList() {
@@ -392,14 +392,15 @@ static void FillList() {
         Row r;
         r.id = m.id;
         r.on = m.enabled;
-        const std::wstring wrong = m.error.empty() ? needs::Lacks(m) : m.error;
+        const std::wstring wrong = lang::Error(m.error.empty() ? needs::Lacks(m) : m.error);
         void* line = r.line = New("HorizontalBox");
         if (!g_session.on) Put(line, Grip(), {0, 0, 14, 0}, Left, Middle);
         void* check = Checkbox(r.on, !m.locked && (m.enabled || wrong.empty()), &r.check);
         Put(line, check, {0, 0, 16, 0}, Left, Middle);
-        r.body = Line(Picture(m), m.name,
-                      wrong.empty() ? m.version + (m.locked ? L"   " + lang::T("mods.tag.server", L"SERVER") : L"")
-                                    : wrong,
+        r.body = Line(Picture(m), m.Title(),
+                      wrong.empty()
+                          ? m.version + (m.locked ? std::wstring(L"   ") + lang::T(L"mods.tag.server", L"SERVER") : L"")
+                          : wrong,
                       Kind(m), ui::Mod + n, s.mod == n, &r.button, m.Guarded() ? kCore : kScript);
         Put(line, r.body, {}, Fill, VFill, 1);
         Put(g.list, line, {0, 0, 12, 8});
@@ -600,8 +601,7 @@ static bool Address(const std::wstring& url) {
 static void Title(void* to, const std::wstring& name, float room) {
     float units = 0;
     for (wchar_t c : name) units += c >= 0x2e80 ? 1.05f : 0.62f;
-    const float most = units < 5.f ? 62.f : 44.f,
-                size = std::clamp(room * 0.75f / std::max(0.62f, units), 18.f, most);
+    const float most = units < 4.9f ? 62.f : 44.f, size = std::clamp(room * 0.75f / std::max(0.62f, units), 18.f, most);
     void* all = New("Overlay");
     if (Part("MI_UI_CharacterName_Backdrop"))
         Put(all, Sized(Tint(1, 1, 1, 1, "MI_UI_CharacterName_Backdrop"), 0, size * 1.5f), {-20, 0, -20, 0});
@@ -627,7 +627,7 @@ static void FillSide() {
         void* picture = Drawn(m->id + L"-large", m->name + L"|" + m->thumb + L"|" + std::to_wstring(Stamp(m->thumb)),
                               [&](auto& to) { return picture::Thumbnail(m->name, m->thumb, to, 336); });
         if (picture) Put(head, Sized(picture, square, square), {0, 0, 28, 0}, Left, Middle);
-        Title(text, m->name, room - square - 28);
+        Title(text, m->Title(), room - square - 28);
         for (auto& t : {m->version, m->author})
             if (!t.empty()) {
                 void* w = Words(t, "CSS_Inventory_Title_C");
@@ -638,15 +638,16 @@ static void FillSide() {
         static constexpr float teal[] = {0.01f, 0.13f, 0.085f}, amber[] = {0.27f, 0.07f, 0.005f},
                                grey[] = {0.06f, 0.06f, 0.057f};
         Tag(tags, Kind(*m), m->Guarded() ? amber : teal);
-        if (m->native && !m->paks.empty()) Tag(tags, lang::T("mods.tag.pak", L"PAK"), amber);
-        if (m->side != Mod::Client) Tag(tags, lang::T("mods.tag.server", L"SERVER"), grey);
-        if (m->side != Mod::Host) Tag(tags, lang::T("mods.tag.client", L"CLIENT"), grey);
+        if (m->native && !m->paks.empty()) Tag(tags, lang::T(L"mods.tag.pak", L"PAK"), amber);
+        if (m->side != Mod::Client) Tag(tags, lang::T(L"mods.tag.server", L"SERVER"), grey);
+        if (m->side != Mod::Host) Tag(tags, lang::T(L"mods.tag.client", L"CLIENT"), grey);
         Put(text, tags);
         Put(head, text, {}, Fill, Middle, 1);
         Put(g.side, head, {0, 0, 0, 24});
     }
     if (!m->about.empty())
-        Put(g.side, Sized(Words(m->about, "CSS_BodyText_C", true), std::min(room, 760.f), 0), {0, 0, 0, 22}, Left);
+        Put(g.side, Sized(Words(m->In(L"mod.description", m->about), "CSS_BodyText_C", true), std::min(room, 760.f), 0),
+            {0, 0, 0, 22}, Left);
     void* scroll = New("ScrollBox");
     Put(g.side, scroll, {}, Fill, VFill, 1);
     {
@@ -654,19 +655,19 @@ static void FillSide() {
         for (auto& n : m->needs) {
             Mod* x = needs::Find(n.id);
             const bool fits = needs::Fits(n, x);
-            needed.push_back(Slot(x, (x ? x->name : n.id) + (n.least.empty() ? L"" : L" " + n.least + L"+"),
-                                  !x      ? lang::T("mods.not_installed", L"Not installed")
+            needed.push_back(Slot(x, (x ? x->Title() : n.id) + (n.least.empty() ? L"" : L" " + n.least + L"+"),
+                                  !x      ? lang::T(L"mods.not_installed", L"Not installed")
                                   : !fits ? x->version
                                           : L"",
                                   true));
         }
         for (auto& n : m->conflicts)
-            if (Mod* x = needs::Find(n.id)) against.push_back(Slot(x, x->name, L"", true));
-        Slots(scroll, lang::T("mods.requires", L"REQUIRES").c_str(), needed);
-        Slots(scroll, lang::T("mods.conflicts", L"CONFLICTS").c_str(), against);
+            if (Mod* x = needs::Find(n.id)) against.push_back(Slot(x, x->Title(), L"", true));
+        Slots(scroll, lang::T(L"mods.requires", L"REQUIRES"), needed);
+        Slots(scroll, lang::T(L"mods.conflicts", L"CONFLICTS"), against);
     }
     if (!m->settings.empty()) {
-        Put(scroll, Section(lang::T("mods.settings", L"SETTINGS")), {0, 8, 12, 6});
+        Put(scroll, Section(lang::T(L"mods.settings", L"SETTINGS")), {0, 8, 12, 6});
         const size_t columns = room > 900 && m->settings.size() > 4 ? 2 : 1,
                      each = (m->settings.size() + columns - 1) / columns;
         const float width = (room - 12) / float(columns) - (columns > 1 ? 24.f : 0.f);
@@ -682,8 +683,8 @@ static void FillSide() {
             o.isBool = t.isBool;
             o.shown = t.value;
             void* line = New("HorizontalBox");
-            void* name = Words(t.label, "CSS_BodyText_C");
-            if (!t.help.empty()) Say(name, "SetToolTipText", t.help);
+            void* name = Words(m->In(L"setting." + t.key + L".label", t.label), "CSS_BodyText_C");
+            if (!t.help.empty()) Say(name, "SetToolTipText", m->In(L"setting." + t.key + L".help", t.help));
             Put(line, name, {0, 0, 8, 0}, Fill, Middle, 1);
             if (t.isBool) {
                 void* check = Checkbox(t.value != 0, !Fixed(*m), &o.w);
@@ -700,14 +701,15 @@ static void FillSide() {
     }
     void* row = New("HorizontalBox");
     if (Address(m->url)) {
-        void* w = Push(lang::T("mods.website", L"WEBSITE"), Visit);
+        void* w = Push(lang::T(L"mods.website", L"WEBSITE"), Visit);
         Say(w, "SetToolTipText", m->url);
         Put(row, w, {0, 0, 16, 0});
     }
-    if (!m->settings.empty() && !Fixed(*m)) Put(row, Push(lang::T("mods.reset", L"RESET"), ui::ModReset), {0, 0, 16, 0});
-    if (!m->removed) Put(row, Push(lang::T("mods.open_folder", L"OPEN FOLDER"), Folder), {0, 0, 16, 0});
+    if (!m->settings.empty() && !Fixed(*m))
+        Put(row, Push(lang::T(L"mods.reset", L"RESET"), ui::ModReset), {0, 0, 16, 0});
+    if (!m->removed) Put(row, Push(lang::T(L"mods.open_folder", L"OPEN FOLDER"), Folder), {0, 0, 16, 0});
     if (!addon::BuiltIn(m->id) && !m->removed)
-        Put(row, Push(g.sure ? lang::T("mods.confirm", L"CONFIRM") : lang::T("mods.remove", L"REMOVE"), Remove),
+        Put(row, Push(g.sure ? lang::T(L"mods.confirm", L"CONFIRM") : lang::T(L"mods.remove", L"REMOVE"), Remove),
             {0, 0, 16, 0});
     Put(g.side, row, {0, 16, 0, 8}, Left);
 }
@@ -769,14 +771,14 @@ static bool Build(void* (*servers)()) {
     Put(left, g.heading, {0, 0, 0, 16});
     g.list = New("ScrollBox");
     Put(left, g.list, {}, Fill, VFill, 1);
-    g.add = Push(lang::T("mods.add", L"ADD MOD"), ui::ModAdd);
+    g.add = Push(lang::T(L"mods.add", L"ADD MOD"), ui::ModAdd);
     Put(below, g.add, {8, 8, 8, 8});
     g.status = Words(L"", "CSS_BodyText_C");
     Put(below, g.status, {16, 0, 0, 0}, Left, Middle, 1);
     Put(left, below);
     void* const other = servers();
-    static const FTextValue &name = *new FTextValue(lang::T("tab.mods", L"Mods")),
-                            &name2 = *new FTextValue(lang::T("tab.servers", L"Servers"));
+    static const FTextValue &name = *new FTextValue(lang::T(L"tab.mods", L"Mods")),
+                            &name2 = *new FTextValue(lang::T(L"tab.servers", L"Servers"));
     std::vector<Tab> all(have, have + count);
     for (auto& t : all) t.button = nullptr;
     auto add = [&](const char* id, const FTextValue& text, void* root) {
@@ -920,7 +922,8 @@ static void TickMods() {
     }
     if (lights)
         Say(g.heading, "SetDividerText",
-            lang::T("mods.heading", L"MODS") + L"  " + std::to_wstring(on) + L"/" + std::to_wstring(g.rows.size()));
+            lang::T(L"mods.heading", L"MODS") + std::wstring(L"  ") + std::to_wstring(on) + L"/" +
+                std::to_wstring(g.rows.size()));
     if (!refill)
         for (auto& [w, id] : g.buttons)
             if (id >= ui::Mod) Mark(w, id == ui::Mod + s.mod);

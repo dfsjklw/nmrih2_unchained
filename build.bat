@@ -32,7 +32,7 @@ build\test_model.exe "plugins\hatsune-miku\models\Hatsune Miku" build\model.png 
 build\test_movement.exe plugins\source-movement\shared || exit /b 1
 cl %FLAGS% tests\test_names.cpp /Fe:build\test_names.exe || exit /b 1
 build\test_names.exe . || exit /b 1
-cl %FLAGS% tests\test_lang.cpp /Fe:build\test_lang.exe || exit /b 1
+cl %FLAGS% tests\test_lang.cpp /Fe:build\test_lang.exe /link user32.lib || exit /b 1
 build\test_lang.exe || exit /b 1
 cl %FLAGS% tests\test_docs.cpp /Fe:build\test_docs.exe || exit /b 1
 build\test_docs.exe . || exit /b 1
@@ -91,7 +91,7 @@ cl %FLAGS% /LD core\core.cpp core\forward.cpp %OBJS% /Fe:build\dsound.dll /link 
 copy /y build\dsound.dll files\core\ >nul || exit /b 1
 copy /y core\maps.txt files\core\ >nul && copy /y core\tables.json files\core\ >nul || exit /b 1
 if exist files\core\lang rmdir /s /q files\core\lang
-if exist core\lang xcopy /e /i /q /y core\lang files\core\lang >nul || exit /b 1
+xcopy /e /i /q /y core\lang files\core\lang >nul || exit /b 1
 if exist files\mods rmdir /s /q files\mods
 xcopy /e /i /q /y mods files\mods >nul || exit /b 1
 copy /y docs\scripting.html files\core >nul || exit /b 1

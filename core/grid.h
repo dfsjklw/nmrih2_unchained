@@ -139,7 +139,7 @@ static void Fill() {
         if (shapes.back().rows < shapes[size_t(low)].rows) low = int(shapes.size()) - 1;
     }
     w.close = Make("W_Button_Primary_C");
-    Say(w.close, "SetButtonText", L"CLOSE");
+    Say(w.close, "SetButtonText", lang::T(L"dlg.btn.close", L"CLOSE"));
     const bool room = tall - shapes[size_t(low)].rows > 1;
     void *all = New("VerticalBox"), *columns = New("HorizontalBox");
     for (int n = 0; n < int(shapes.size()); ++n) {

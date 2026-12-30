@@ -44,6 +44,11 @@ The key left of 1 opens the console. While you host, `lua print(GetMap())` runs 
   [Responders]
   SteamCloud=0
   ```
+- The SERVERS and MODS menus also come in Simplified Chinese. The rest of the game stays in English. To turn it on, add this to the same file:
+  ```ini
+  [Launcher]
+  Language=zh-CN
+  ```
 
 
 ## Servers

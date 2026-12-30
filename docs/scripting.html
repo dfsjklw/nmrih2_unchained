@@ -67,6 +67,7 @@ client\*.luau :: Runs on each player's own computer, where GetPlayers() returns 
 shared\*.luau :: Runs on the host and on each player's computer, separately. Use it for movement, which both sides calculate. Needs Side=both.
 lib\*.luau :: Holds modules for require.
 assets\ :: Holds files for ReadAsset.
+lang\*.ini :: Translates mod.ini, one file per language, such as lang\zh-CN.ini. Uses the same sections, with Name and Description under [Mod] and Label and Help under each [Setting.*]. Save it as UTF-8.
 mod.ini :: Describes the mod and declares its settings. Mods load in the order of the MODS tab, each after those it requires.
 	[Mod]
 	Id=my-mod                 ; lowercase letters, digits, - and _

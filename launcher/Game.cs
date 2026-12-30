@@ -85,10 +85,8 @@ static class Game
         Install(Path.Combine(Files, @"core\dsound.dll"), Path.Combine(Bin, "dsound.dll"));
         Install(Path.Combine(Files, @"core\tables.json"), Path.Combine(Root, @"progress\tables.json"));
         Install(Path.Combine(Files, @"core\scripting.html"), Path.Combine(Root, "scripting.html"));
-        var langDir = Path.Combine(Files, @"core\lang");
-        if (Directory.Exists(langDir))
-            foreach (var file in Directory.GetFiles(langDir, "*.ini"))
-                Install(file, Path.Combine(Root, "lang", Path.GetFileName(file)));
+        foreach (var file in Directory.GetFiles(Path.Combine(Files, @"core\lang")))
+            Install(file, Path.Combine(Root, "lang", Path.GetFileName(file)));
         var maps = Path.Combine(Root, "maps.txt");
         if (!File.Exists(maps)) Install(Path.Combine(Files, @"core\maps.txt"), maps);  // the player's to edit
         foreach (var mod in Directory.GetDirectories(Path.Combine(Files, "mods"))) InstallMod(mod);
