@@ -390,6 +390,82 @@ static void Entities() {
         Check(t.Count(Act::Npc) == 1, "zombies ask for a body");
     }
     {
+        Toy t;  // the manhole in nmo_anxiety: a hole 40 wide in ground at 0
+        t.s.lo = {-2000, -2000, -2000};
+        const auto lid = [&](const char* name, const char* flags, F3 at) {
+            return t.Add({{"classname", "func_physbox"}, {"targetname", name}, {"spawnflags", flags}}, at, {24, 24, 2});
+        };
+        const int a = lid("manhole", "573440", {0, 0, 2}), other = lid("other", "573440", {0, 60, 2}),
+                  hung = lid("hung", "0", {500, 0, 2}), box2 = lid("box", "0", {900, 0, 2});
+        t.Add({{"classname", "phys_ballsocket"}, {"attach1", "hung"}});
+        t.Add({{"classname", "trigger_once"}, {"spawnflags", "1"}, {"onstarttouch", "box,Break,,0,-1"}}, {-800, 0, 0},
+              {20, 20, 20});
+        t.Add({{"classname", "trigger_once"}, {"spawnflags", "1"}, {"onstarttouch", "bang,Explode,,0.1,-1"}},
+              {0, 0, -20}, {20, 20, 4});
+        t.Add({{"classname", "env_physexplosion"}, {"targetname", "bang"}, {"targetentityname", "manhole"},
+               {"magnitude", "100"}, {"radius", "25"}}, {0, 0, -14});
+        t.p.feet = {0, 5, -300};
+        t.p.look = {0, 0, 1};
+        t.Go(0.1);
+        t.g->floor = [](F3 q, float d) {
+            const bool hole = std::abs(q.x) < 20 && std::abs(q.y) < 20;
+            return !hole && q.z >= 0 && q.z <= d ? q.z : -1.f;
+        };
+        const auto at = [&](int i) { return t.g->Where(i).t; };
+        for (float z = -160; z <= -88; z += 6) t.p.feet.z = z, t.Go(0.05);
+        t.Go(1);
+        Check(!t.g->st[a].frozen && at(a).z < 3 && std::abs(at(a).x) < 1, "the trigger frees the lid and it lands on the rim");
+        Check(t.g->st[other].frozen, "a push meant for one thing leaves the rest alone");
+        for (float z = -88; z < 0; z += 8) t.p.feet.z = z, t.Go(0.05);
+        t.p.feet = {-200, 0, 0};
+        t.Go(1);
+        Check(std::hypot(at(a).x, at(a).y) > 25 && at(a).z < 3, "climbing up moves it off the hole");
+        t.p.feet = {470, 0, 0};
+        t.Go(0.5);
+        Check(at(hung).x == 500, "what hangs on something stays");
+        t.p.feet = {865, 0, 0};
+        t.Go(0.5);
+        Check(at(box2).x > 902 && at(box2).x < 920, "walking into something loose pushes it");
+        t.p.feet = {at(box2).x - 50, 0, 0};
+        t.p.look = Norm(at(box2) - t.p.feet - F3{0, 0, 64});
+        t.Go(0.1);
+        const auto tap = [&] { t.p.use = true, t.Go(0.05), t.p.use = false; };
+        t.g->busy = [](int) { return true; };
+        tap();
+        Check(t.g->bodies[0].carrying < 0, "items of the game come first");
+        t.g->busy = [](int) { return false; };
+        tap();
+        t.p.look = {1, 0, 0};
+        t.Go(0.3);
+        Check(t.g->bodies[0].carrying == box2 && std::abs(at(box2).z - 64) < 1 && std::abs(at(box2).y) < 1,
+              "E lifts it to the middle of the view");
+        Check(t.acts.back().what == Act::Carry && t.acts.back().a == 1, "and takes their hands");
+        tap();
+        t.Go(1);
+        Check(t.g->bodies[0].carrying < 0 && at(box2).z < 3 && t.acts.back().a == 0, "E again drops it");
+        t.p.feet = {at(box2).x - 50, 0, 0};
+        t.p.look = Norm(at(box2) - t.p.feet - F3{0, 0, 64});
+        tap();
+        t.p.look = {1, 0, 0};
+        t.Go(0.3);
+        const float held = at(box2).x;
+        t.p.keys = kAttack;
+        t.Go(1);
+        t.p.keys = 0;
+        Check(at(box2).x > held + 60 && at(box2).z < 3, "attack throws it");
+        t.g->st[a].grip.t = at(box2) + F3{0, 0, 4};
+        t.g->st[a].boxed = false;
+        t.p.feet = {-800, 0, -20};
+        t.Go(1);
+        Check(!t.g->st[box2].alive, "a map can break it");
+        Check(at(a).z < 3, "what stood on a broken thing falls");
+        t.g->way = [](F3, F3) { return 0.f; };
+        const float x = at(a).x;
+        t.p.feet = {x - 36, at(a).y, 0};
+        t.Go(0.5);
+        Check(at(a).x == x, "a wall stops it");
+    }
+    {
         Toy t;
         t.p.feet = {-60, 0, -64};
         t.p.look = {1, 0, 0};
