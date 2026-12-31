@@ -106,6 +106,15 @@ Each of these has its own page with a download and instructions. They also work 
 - [Source Maps](https://github.com/dysphie/nmr2u_source-maps) (C++): loads maps from NMRiH 1 and other Source games
 
 
+### Community mods
+
+Third-party open-source mods maintained outside this repository:
+
+- [Skill Multiplier](https://github.com/dfsjklw/nmr2u_skill-multiplier) (C++): independent Buff/Debuff and 12 domain multipliers (0×–10×) with `config.ini` hot-reload for stock and hidden skills
+- [Hidden Skills](https://github.com/dfsjklw/nmr2u_hidden-skills) (C++): restores removed and hidden skills still present in game assets for testing
+- [Custom Difficulty](https://github.com/dfsjklw/nmr2u_custom-difficulty) (C++): independent sliders and `config.ini` hot-reload for loot density, threat level, zombie spawn rate (up to 16×), max counts, cooldowns, and movement speed
+
+
 ### Making your own
 
 - Open `docs\scripting.html` for the full list of functions and a sample `mod.ini`
