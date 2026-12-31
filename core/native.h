@@ -236,7 +236,7 @@ static std::wstring PathOf(void* map) {
     return path.substr(0, path.find(L'.'));
 }
 
-// or the game picks Power Plant, which likes to not load
+// or the game picks one of its own
 static void ChooseLast() {
     auto& s = g_ui.s;
     if (s.map < 0 || s.map >= int(g_ui.maps.size())) return;

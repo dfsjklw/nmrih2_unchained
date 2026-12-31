@@ -62,6 +62,12 @@ static void* FakeName(uint64_t* n, const char* url, int) {
     return n;
 }
 
+static uint64_t g_loaded;
+static int FakeLoadPackage(void*, const uint64_t* path, uint64_t, void*, uint32_t, int, int, void*, uint32_t) {
+    g_loaded = *path;
+    return 1;
+}
+
 #include "../engine/models/rig.h"
 #include "../plugins/all-runners/src/kinds.h"
 
@@ -495,12 +501,13 @@ int wmain(int argc, wchar_t** argv) {
                     &off::HintConstruct, &off::SendChat,        &off::DeployClicked, &off::ClearClicked,
                     &off::WeaponTrace,   &off::MeleeTraceBegin, &off::ItemEffect,    &off::HealthEffect,
                     &off::HealthCurrent, &off::HealthBase,      &off::StaminaEffect, &off::StaminaCurrent,
-                    &off::StaminaBase})
+                    &off::StaminaBase,   &off::LoadPackage})
         SlotAt(*s);
     Stub(off::CalcVelocity.expected, (void*)FakeCalc);
     Stub(off::ControlledCharacterMove.expected, (void*)FakeMove);
     Stub(off::EngineTick.expected, (void*)FakeTick);
     Stub(off::LoadMap.expected, (void*)fake::Nop);
+    Stub(off::LoadPackage.expected, (void*)FakeLoadPackage);
     Stub(off::WorldFromContext, (void*)FakeWorld);
     Stub(off::WeaponTrace.expected, (void*)FakeMove);
     Stub(off::MeleeTraceBegin.expected, (void*)FakeMove);
@@ -1631,13 +1638,23 @@ int wmain(int argc, wchar_t** argv) {
             g_host.since = GetTickCount64() - 31 * 60000;
             const std::wstring other = leave();
             Check(!other.empty() && other != L"/Game/Maps/N/N", "another one after half an hour");
-            const auto maps = std::exchange(g_ui.maps, {{L"Plant", L"/Game/Maps/PowerPlant/PowerPlant"}});
-            Check(leave() == other, "never one that cannot load");
-            g_ui.maps = maps;
             WritePrivateProfileStringW(L"LocalServer", L"TimeLimit", L"0", MainIni().c_str());
             g_host.since = 0;
             Check(leave() == other, "or never");
             WritePrivateProfileStringW(L"LocalServer", L"TimeLimit", nullptr, MainIni().c_str());
+            uint8_t package[0x20]{};
+            At<void*>(world, off::ObjectOuter) = package;
+            At<uint64_t>(package, off::ObjectName) = 900001;
+            g_gameThread = GetCurrentThreadId();
+            auto load = [](uint64_t path, uint64_t as) {
+                const uint64_t p[] = {path, 0};
+                At<LoadPackageFn>(Page(off::LoadPackage.vtable + off::LoadPackage.offset), 0)(nullptr, p, as, nullptr,
+                                                                                              0, 0, 0, nullptr, 0);
+                return g_loaded;
+            };
+            Check(load(900002, 0) == 900002, "other packages load");
+            Check(load(900001, 900003) == 900001, "so does a copy of the map under another name");
+            Check(load(900001, 0) != 900001 && g_names.back() == "/Game/Missing", "the map in play loads only once");
             g_world = was;
         }
         StopHosting();

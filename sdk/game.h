@@ -106,6 +106,7 @@ constexpr int VtLeaveMap = 0x850, WorldMode = 0x1a8, WorldNextUrl = 0x820, ModeB
 constexpr uint32_t LeaveMap = 0x3c28f90 /* AGameMode::StartToLeaveMap */, WaitingPostMatch = 0xa873fc8 /* FName */,
                    ServerTravel = 0x4377460;          // UWorld::ServerTravel(url, absolute, skip notify)
 constexpr Slot LoadMap{0x9044dd0, 0x4d8, 0x44087e0};  // UEngine::LoadMap, of GEngine. The old level is still there
+constexpr Slot LoadPackage{0x7eb4b78, 0x30, 0x15c2080};  // of the async loader, what soft references go through
 constexpr int VtReturnToMenu =
     0xb50;  // APlayerController::ClientReturnToMainMenuWithTextReason, the part that runs on the player's side
 constexpr Slot ReturnToMenu{0x9104840, 0xb50, 0x5c23650};  // the same for the player's controller in a match

@@ -713,6 +713,8 @@ static void FindMods() {
     SortMods();
 }
 
+static DWORD g_gameThread;
+
 static void* World() {
     void* engine = At<void*>(Base(), off::GEngine);
     void* viewport = engine ? At<void*>(engine, off::GameViewport) : nullptr;
@@ -1185,7 +1187,6 @@ static LRESULT CALLBACK hkWndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 // no graphics, no window. so the parts that need one get a hidden one
-static DWORD g_gameThread;
 static HHOOK g_pump;
 
 static bool Headless() { return StrStrIW(GetCommandLineW(), L"-nullrhi") != nullptr; }

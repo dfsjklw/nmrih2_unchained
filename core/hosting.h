@@ -494,6 +494,26 @@ static bool hkLoadMap(void* engine, void* context, void* url, void* pending, voi
     return oLoadMap(engine, context, url, pending, error);
 }
 
+using LoadPackageFn = int (*)(void*, const uint64_t*, uint64_t, void*, uint32_t, int, int, void*, uint32_t);
+static LoadPackageFn oLoadPackage;
+
+// power plant wants spawners nobody shipped. the game looks for them by loading the map again on top of the one in
+// play, then trips over whatever died meanwhile. not found is a fine answer too
+static int hkLoadPackage(void* self, const uint64_t* path, uint64_t as, void* done, uint32_t flags, int pie,
+                         int priority, void* context, uint32_t load) {
+    void* const w = GetCurrentThreadId() == g_gameThread ? World() : nullptr;
+    void* const map = w ? At<void*>(w, off::ObjectOuter) : nullptr;
+    if (!map || *path != At<uint64_t>(map, off::ObjectName) || (as && as != *path))
+        return oLoadPackage(self, path, as, done, flags, pie, priority, context, load);
+    static const uint64_t missing = [] {
+        uint64_t n = 0;
+        Game<void* (*)(uint64_t*, const char*, int)>(off::FNameCtor)(&n, "/Game/Missing", 1);
+        return n;
+    }();
+    const uint64_t nowhere[] = {missing, path[1]};
+    return oLoadPackage(self, nowhere, 0, done, flags, pie, priority, context, load);
+}
+
 static std::wstring NextMap();
 static void (*oLeaveMap)(void*);
 
@@ -543,6 +563,8 @@ static void InstallCommunity() {
     for (const uint32_t vt : off::GameModesC)
         g_canHost = g_canHost && HookSlot(vt, off::VtLeaveMap, off::LeaveMap, (void*)hkLeaveMap, (void**)&oLeaveMap);
     if (!g_canHost) Log("hosting for others is unavailable: game code is not as expected");
+    const auto& pkg = off::LoadPackage;
+    HookSlot(pkg.vtable, pkg.offset, pkg.expected, (void*)hkLoadPackage, (void**)&oLoadPackage);
     g_server.info = [] {
         std::lock_guard l(g_shared);
         return g_info;
@@ -668,8 +690,7 @@ static std::wstring NextMap() {
     const double limit = TimeLimit() * 60000;
     std::vector<std::wstring> others;
     for (auto& m : g_ui.maps)
-        if (m.second != g_host.map && !m.second.ends_with(L"/PowerPlant"))  // crashes on load, thanks
-            others.push_back(m.second);
+        if (m.second != g_host.map) others.push_back(m.second);
     if (limit <= 0 || double(GetTickCount64() - g_host.since) < limit || others.empty()) return g_host.map;
     return others[std::random_device{}() % others.size()];
 }
