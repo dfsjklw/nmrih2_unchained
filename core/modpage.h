@@ -277,13 +277,18 @@ static void* Import(const std::wstring& file) {
     return k.get<void*>(0x18);
 }
 
+static void* Property(void* type, const char* name) {
+    const uint64_t n = N(name);
+    for (void* c = type; c; c = At<void*>(c, off::StructSuper))
+        for (void* q = At<void*>(c, off::StructProperties); q; q = At<void*>(q, off::PropertyNext))
+            if (At<uint64_t>(q, off::PropertyName) == n) return q;
+    return nullptr;
+}
+
 // 0 if it has none
 static int Field(void* w, const char* name) {
-    const uint64_t n = N(name);
-    for (void* c = At<void*>(w, off::ObjectClass); c; c = At<void*>(c, off::StructSuper))
-        for (void* q = At<void*>(c, off::StructProperties); q; q = At<void*>(q, off::PropertyNext))
-            if (At<uint64_t>(q, off::PropertyName) == n) return At<int>(q, off::PropertyOffset);
-    return 0;
+    void* p = Property(At<void*>(w, off::ObjectClass), name);
+    return p ? At<int>(p, off::PropertyOffset) : 0;
 }
 
 // whole numbers unless told how many digits its steps have
@@ -723,10 +728,30 @@ static void FillSide() {
     Put(g.side, row, {0, 16, 0, 8}, Left);
 }
 
+// the launcher's pick goes into the game's own option, or that one would win. once, so changing it in game still counts
+static void TakeLanguage(void* library) {
+    std::wstring want = Ini(MainIni(), L"Launcher", L"Language");
+    if (want.empty()) return;
+    void* user = native::Each([](void* o, char*) { return native::Made(o, N("KPersistentUser")); });
+    void* games = native::Each([](void* o, char*) { return native::NameOf(o) == N("Default__GameplayStatics"); });
+    void* options = user ? Property(At<void*>(user, off::ObjectClass), "Interface") : nullptr;
+    void* language = options ? Property(At<void*>(options, off::PropertyStruct), "Language") : nullptr;
+    if (!language) return;
+    SetF(&At<FString>(user, At<int>(options, off::PropertyOffset) + At<int>(language, off::PropertyOffset)), want);
+    std::wstring slot = L"SaveGame";
+    auto text = [](std::wstring& t) { return FString{t.data(), int(t.size()) + 1, int(t.size()) + 1}; };
+    Ask(library, "SetCurrentLanguageAndLocale", text(want), true);
+    Ask(games, "SaveGameToSlot", user, text(slot), 0);
+    WritePrivateProfileStringW(L"Launcher", L"Language", nullptr, MainIni().c_str());
+    g_mainStamp = Stamp(MainIni());
+    Log("language: %s", Narrow(want).c_str());
+}
+
 // true when the game has switched to another language. it goes by its options, on a first start by windows
 static bool NewLanguage() {
     static void* const library = native::Each(
         [](void* o, char*) { return native::NameOf(o) == N("Default__KismetInternationalizationLibrary"); });
+    TakeLanguage(library);
     const auto r = Ask(library, "GetCurrentLanguage").get<FString>(0);
     const std::wstring now = FromF(&r);
     Game<void (*)(void*)>(off::Free)(r.data);
@@ -842,6 +867,19 @@ static bool Build(void* (*servers)()) {
         if (now.find(L"Unchained") == std::wstring::npos)
             Say(o, "SetText", now + L" - Unchained " + needs::kUnchained);
         return true;
+    });
+    // the game fetched its news before it had a language
+    native::Each([&](void* o, char*) {
+        const uint64_t n = native::NameOf(o);
+        const bool title = n == N("Txt_Title") || n == N("Txt_Title_Backdrop");
+        if ((!title && n != N("MessageBody")) || !native::Inside(o, g.home)) return false;
+        void* box = native::Outer(native::Outer(o));
+        if (title) box = native::Outer(native::Outer(box));
+        if (native::NameOf(box) == N("W_MessageOfTheDay"))
+            Say(o, "SetText",
+                title ? lang::T(L"home.title", L"Welcome to NMRiH2: Unchained")
+                      : lang::T(L"home.text", L"Host or join community servers and play with mods."));
+        return false;
     });
     Log("server and mods tabs ready");
     return true;

@@ -118,7 +118,7 @@ static fs::path Browse(HWND over) {
         if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) {
             d->SetClientGuid(ours);  // so windows remembers the last folder
             d->SetFileTypes(1, &zips);
-            d->SetTitle(L"Add mod");
+            d->SetTitle(lang::T(L"mods.add", L"Add mod"));
             d->GetOptions(&o);
             d->SetOptions(o | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_NOCHANGEDIR);
             if (SUCCEEDED(SHGetKnownFolderItem(FOLDERID_Downloads, KF_FLAG_DEFAULT, nullptr, IID_PPV_ARGS(&at))))

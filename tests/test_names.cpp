@@ -71,7 +71,7 @@ int main(int argc, char** argv) {
         for (fs::recursive_directory_iterator i(root / d), end; i != end; ++i) {
             const std::string n = i->path().filename().string();
             if (i->is_directory()) {
-                if (n == "bin" || n == "obj") i.disable_recursion_pending();
+                if (n == "bin" || n == "obj" || n == "art") i.disable_recursion_pending();
                 continue;
             }
             std::string t = Read(i->path());

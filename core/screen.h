@@ -163,7 +163,7 @@ static void UpdateState() {
         auto& k = g_ui.known[size_t(s.server)];
         s.canForget = k.saved;
         s.serverTitle = k.ok ? Wide(k.info.name) : ShowAddress(k.a);
-        s.serverAbout = k.ok ? Wide(k.info.about) : k.busy ? L"" : Wide(k.error);
+        s.serverAbout = k.ok ? Wide(k.info.about) : k.busy ? L"" : lang::Error(Wide(k.error));
         if (k.ok) {
             s.canJoin = !g_session.on && !k.part;
             s.needsPassword = k.info.password;

@@ -1,49 +1,82 @@
 using System.Diagnostics;
 using System.IO;
-using System.Windows.Forms;
+using System.Runtime.InteropServices;
+using System.Windows;
 using Microsoft.Win32;
 
 namespace Unchained;
 
-/// <summary>starts the game, or a server with --server. only shows something when it can't</summary>
+/// <summary>opens the launcher. --play, --no-mods and --server start right away and only show something when they can't</summary>
 static class Program
 {
     const string Title = "NMRiH2: Unchained";
-    const string Unsupported = "Unchained does not support this version of the game. Update both.";
+    static string Unsupported => Lang.T("Unchained does not support this version of the game. Update both.");
 
     [STAThread]
     static int Main(string[] args)
     {
-        if (args.Contains("--setup")) return SetupOnly();
-        var server = args.Contains("--server");
-        using var once = new Mutex(true, "NMRiH2-Unchained", out var first);
-        if (!first) return 0;  // the other one starts it
-        if (Game.Running())
+        Lang.Use(Game.Language);
+        using var once = new Mutex(false, "NMRiH2-Unchained");
+        // after an update the old one is still on its way out
+        if (!Take(once, args.Contains("--updated") ? Timeout.Infinite : 0))
         {
-            MessageBox.Show("Unchained is already running.", Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return 1;
-        }
-        try
-        {
-            var stock = Game.FindStock() ?? Choose();
-            if (stock == null) return 1;
-            Game.Setup(stock);
-            // no guard = straight to the official servers with no eac. absolutely not
-            if (!Game.Supported()) throw new InvalidOperationException(Unsupported);
-            if (!Game.Supported(stock))  // old exe, new data, good luck
-            {
-                if (server) throw new InvalidOperationException("The game was updated. Update Unchained to host.");
-                if (!Ask("The game was updated and Unchained may crash until it is too. Play anyway?")) return 1;
-            }
-            if (!StartSteam()) throw new InvalidOperationException("Sign in to Steam, then try again.");
-            Game.Play(args.Contains("--no-mods"), server);
+            if (args.Contains("--server") || args.Contains("--setup")) return Refuse("The launcher is open. Close it, then try again.");
+            SetForegroundWindow(FindWindowW(null, Title));
             return 0;
         }
-        catch (Exception x)
+        var restart = false;
+        try
         {
-            MessageBox.Show(x.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return 1;
+            var updater = new Updater(Game.Home);
+            restart = updater.Recover();
+            if (restart) return 0;
+            if (args.Contains("--setup")) return SetupOnly();
+            var (server, bare) = (args.Contains("--server"), args.Contains("--no-mods"));
+            if (server || bare || args.Contains("--play"))
+                return Start(bare, server).GetAwaiter().GetResult() ? 0 : 1;
+            var window = new MainWindow(updater);
+            new Application().Run(window);
+            restart = window.Restart;
+            args = ["--updated"];
+            return 0;
         }
+        catch (Exception x) { return Refuse(x.Message); }
+        finally
+        {
+            once.ReleaseMutex();
+            if (restart) Process.Start(Environment.ProcessPath!, args)?.Dispose();
+        }
+    }
+
+    static bool Take(Mutex once, int wait)
+    {
+        try { return once.WaitOne(wait); }
+        catch (AbandonedMutexException) { return true; }  // the last one crashed
+    }
+
+    static int Refuse(string why)
+    {
+        MessageBox.Show(why, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        return 1;
+    }
+
+    /// <returns>false when the player changed their mind</returns>
+    public static async Task<bool> Start(bool noMods, bool server)
+    {
+        if (Game.Running()) throw new InvalidOperationException(Lang.T("Unchained is already running."));
+        var stock = Game.FindStock() ?? Choose();
+        if (stock == null) return false;
+        await Task.Run(() => Game.Setup(stock));
+        // no guard = straight to the official servers with no eac. absolutely not
+        if (!Game.Supported()) throw new InvalidOperationException(Unsupported);
+        if (!Game.Supported(stock))  // old exe, new data, good luck
+        {
+            if (server) throw new InvalidOperationException("The game was updated. Update Unchained to host.");
+            if (!Ask(Lang.T("The game was updated and Unchained may crash until it is too. Play anyway?"))) return false;
+        }
+        if (!await Task.Run(StartSteam)) throw new InvalidOperationException(Lang.T("Sign in to Steam, then try again."));
+        Game.Play(noMods, server);
+        return true;
     }
 
     /// <summary>prepares the copy without starting it. the result goes to setup.log</summary>
@@ -65,15 +98,21 @@ static class Program
     }
 
     static bool Ask(string question) =>
-        MessageBox.Show(question, Title, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
+        MessageBox.Show(question, Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
 
     static string? Choose()
     {
-        using var d = new FolderBrowserDialog { Description = "Choose the No More Room in Hell 2 folder", UseDescriptionForTitle = true };
-        if (d.ShowDialog() != DialogResult.OK) return null;
-        Game.SetStock(d.SelectedPath);
-        return d.SelectedPath;
+        var d = new OpenFolderDialog { Title = Lang.T("Choose the No More Room in Hell 2 folder") };
+        if (d.ShowDialog() != true) return null;
+        Game.SetStock(d.FolderName);
+        return d.FolderName;
     }
+
+    [DllImport("user32", CharSet = CharSet.Unicode)]
+    static extern nint FindWindowW(string? type, string title);
+
+    [DllImport("user32")]
+    static extern bool SetForegroundWindow(nint window);
 
     const string SteamKey = @"HKEY_CURRENT_USER\Software\Valve\Steam";
 

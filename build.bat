@@ -5,7 +5,7 @@ rem   build unit       runs the tests without game code; works beside "build cor
 rem   build unit 1, 2  runs one half, so both halves can run at once
 rem   build core       builds and tests dsound.dll and the C++ mods
 rem   build launcher   builds the exe; needs core first
-rem   build release    packs the result into "NMRiH2 Unchained.zip"
+rem   build release    packs the result into "NMRiH2 Unchained.zip"; needs Python
 rem   build plugins    packs each mod in plugins into build\plugins; needs core first
 setlocal
 cd /d "%~dp0"
@@ -87,7 +87,7 @@ for %%m in (console scripting) do call :feature %%m
 call :half || set FAILED=1
 if defined FAILED exit /b 1
 set OBJS=build\obj\console.obj build\obj\scripting.obj build\luau.lib
-cl %FLAGS% /LD core\core.cpp core\forward.cpp %OBJS% /Fe:build\dsound.dll /link /DEF:core\dsound.def %LIBS% || exit /b 1
+cl %FLAGS% /LD core\core.cpp core\forward.cpp %OBJS% /Fe:build\dsound.dll /link /Brepro /DEF:core\dsound.def %LIBS% || exit /b 1
 copy /y build\dsound.dll files\core\ >nul || exit /b 1
 copy /y core\maps.txt files\core\ >nul && copy /y core\tables.json files\core\ >nul || exit /b 1
 if exist files\core\lang rmdir /s /q files\core\lang
@@ -140,8 +140,8 @@ for %%f in ("NMRiH2 Unchained.exe" README.md LICENSE.md) do copy /y %%f build\re
 if not exist build\release\licenses mkdir build\release\licenses
 copy /y third_party\luau\LICENSE.txt "build\release\licenses\Luau.txt" >nul || exit /b 1
 copy /y third_party\luau\lua_LICENSE.txt "build\release\licenses\Lua.txt" >nul || exit /b 1
-del /q "NMRiH2 Unchained.zip" 2>nul
-"%SystemRoot%\System32\tar.exe" -a -cf "NMRiH2 Unchained.zip" -C build\release . || exit /b 1
+copy /y launcher\art\OFL.txt "build\release\licenses\Chivo Mono.txt" >nul || exit /b 1
+python sdk\pack.py || exit /b 1
 echo Packed "NMRiH2 Unchained.zip"
 exit /b 0
 
@@ -173,7 +173,7 @@ set "M=%1"
 set "M=%M:native\=%"
 set "M=%M:plugins\=%"
 set "M=%M:\src=%"
-cl %FLAGS% /Fobuild\native\%M%.obj /LD %1\mod.cpp /Fe:build\native\%M%.dll /link %LIBS% || exit /b 1
+cl %FLAGS% /Fobuild\native\%M%.obj /LD %1\mod.cpp /Fe:build\native\%M%.dll /link /Brepro %LIBS% || exit /b 1
 exit /b 0
 :part
 if not exist build\%1%2.done (ping -n 2 127.0.0.1 >nul & goto part)

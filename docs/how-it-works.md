@@ -10,6 +10,15 @@ From inside, Unchained swaps entries in the game's virtual function tables and i
 
 `sdk/find.py` finds the addresses again after a game update. The README has the steps, and `tests/test_find.py` runs it on made-up updates.
 
+## Updates
+The launcher downloads the zip of the newest GitHub release and swaps the files that changed. Every file has to match its SHA-256 hash in `files\installed.json`. Tags look like `v1.4.0`, and pre-releases are skipped.
+
+It swaps the files once the game is closed. If that fails halfway, it puts the old ones back, at the latest on the next start. The `game` folder gets the new files when you press PLAY.
+
+Updates aren't signed, so whoever controls the GitHub account controls them.
+
+The launcher won't update itself next to a `.git` folder.
+
 ## The live service, or lack of it
 The game asks PlayFab about everything: who you are, what you own, what your responder wears. Unchained redirects those requests to a small HTTP server on `127.0.0.1`, which answers in the same format from `game\Unchained\progress\save.json`. If that server fails, the requests go to a closed port.
 Crash reports also go to a closed port, and stay in `game\UserData\Saved\Crashes`.

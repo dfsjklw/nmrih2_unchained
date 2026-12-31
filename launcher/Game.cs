@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
@@ -16,7 +17,7 @@ static class Game
     static readonly string[] Linked = ["Engine", @"NMRiH2\Content", @"NMRiH2\Plugins"];
 
     public static readonly string Home = Path.GetDirectoryName(Environment.ProcessPath)!;
-    static readonly string Files = Path.Combine(Home, "files");
+    public static readonly string Files = Path.Combine(Home, "files");
     public static readonly string Dir = Path.Combine(Home, "game");
     static readonly string Bin = Path.Combine(Dir, Binaries);
     public static readonly string Root = Path.Combine(Dir, "Unchained");
@@ -44,20 +45,44 @@ static class Game
 
     public static void SetStock(string dir)
     {
-        if (!IsStock(dir)) throw new IOException("That folder does not contain No More Room in Hell 2.");
+        if (!IsStock(dir)) throw new IOException(Lang.T("That folder does not contain No More Room in Hell 2."));
         Directory.CreateDirectory(Root);
         Ini.Set(Config, "Launcher", "Stock", dir);
     }
 
-    public static bool Running()
+    /// <summary>core moves a new one into the game's options at the next start, and those have the say after that</summary>
+    public static string Language
     {
-        var ours = Path.Combine(Bin, Exe);
-        var running = false;
+        get => new[]
+        {
+            Ini.Get(Config, "Launcher", "Language"),
+            Ini.Get(Path.Combine(Dir, @"UserData\Saved\Config\Windows\GameUserSettings.ini"), "Internationalization", "Language"),
+            CultureInfo.CurrentUICulture.Name,
+        }.First(l => l != "");
+        set
+        {
+            Directory.CreateDirectory(Root);
+            Ini.Set(Config, "Launcher", "Language", value);
+        }
+    }
+
+    static IEnumerable<Process> Ours()
+    {
         foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Exe)))
             using (p)
-                try { running |= Same(p.MainModule!.FileName, ours); }
+            {
+                var ours = false;
+                try { ours = Same(p.MainModule!.FileName, Path.Combine(Bin, Exe)); }
                 catch { /* it has exited, or windows won't let us look */ }
-        return running;
+                if (ours) yield return p;
+            }
+    }
+
+    public static bool Running() => Ours().Any();
+
+    public static async Task Closed()
+    {
+        foreach (var p in Ours()) await p.WaitForExitAsync();
     }
 
     public static bool Supported(string? dir = null)

@@ -177,7 +177,7 @@ constexpr int FunctionCode = 0xd8 /* of a UFunction */, FrameCode = 0x20 /* of a
 constexpr int FirstPersonType = 0x283;  // 1 what only the player sees of themselves, 2 what others see
 constexpr int FontSize = 0x48;          // of a FSlateFontInfo
 constexpr int StructSuper = 0x40, StructChildren = 0x48 /* functions; the next one at +0x28 */, StructProperties = 0x50,
-              StructSize = 0x58, PropertyNext = 0x18, PropertyName = 0x20;  // UStruct and FField
+              StructSize = 0x58, PropertyNext = 0x18, PropertyName = 0x20, PropertyStruct = 0x70;  // UStruct and FField
 
 // The game's console, and the engine's list of commands
 constexpr Slot ConsoleCommand{0x9025fe8, 0x2c0, 0x4316bc0};  // UKConsole

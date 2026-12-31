@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include "../core/lang.h"
@@ -25,6 +26,18 @@ int main() {
     const auto p = lang::Read(L"mods\\progression");
     Check(lang::Find(p, L"mod.name", L"") == L"成长系统" && lang::Find(p, L"setting.XP.label", L"") == L"经验倍率",
           "a mod brings its own");
+
+    lang::g_code = L"es";
+    const lang::Table core = lang::Read(L"core");
+    for (const wchar_t* code : {L"de", L"fr", L"it", L"pt-BR", L"ru", L"zh-Hans"}) {
+        lang::g_code = code;
+        const lang::Table there = lang::Read(L"core"), mod = lang::Read(L"mods\\progression");
+        bool same = there.size() == core.size() && mod.size() == p.size();
+        for (auto& [key, text] : there)
+            same &= core.contains(key) && !text.empty() &&
+                    std::ranges::count(key, L'*') == std::ranges::count(text, L'*');
+        Check(same, ("no line is missing: " + fs::path(code).string()).c_str());
+    }
 
     const fs::path tmp = L"build\\langtest";
     fs::create_directories(tmp / L"lang");

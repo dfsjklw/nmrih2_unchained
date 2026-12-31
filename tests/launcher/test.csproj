@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
-  <ItemGroup><Compile Include="../../launcher/Game.cs"/><Compile Include="../../launcher/Ini.cs"/></ItemGroup>
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup><Compile Include="../../launcher/Game.cs"/><Compile Include="../../launcher/Ini.cs"/><Compile Include="../../launcher/Lang.cs"/><Compile Include="../../launcher/Manifest.cs"/><Compile Include="../../launcher/Updater.cs"/></ItemGroup>
 </Project>

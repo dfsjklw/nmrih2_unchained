@@ -102,5 +102,12 @@ File.WriteAllBytes(theirExe, known);
 Game.Setup(stock);
 Check(Game.Supported() && File.ReadAllText(Path.Combine(copy, @"sub\a.dll")) == "newer", "a known version is copied again");
 
+string Uses(string culture) { Lang.Use(culture); return Lang.All[Lang.Current].Code; }
+Check(Uses("es-AR") == "es" && Uses("zh-CN") == "zh-Hans" && Uses("pt-PT") == "pt-BR" && Uses("ja-JP") == "en" && Uses("ru") == "ru", "a language the game doesn't have goes to the closest one, or english");
+Lang.Use("de");
+Check(Lang.T("PLAY") == "SPIELEN" && Lang.T("* of * MB", 1, 2) == "1 von 2 MB" && Lang.T("nothing *", 3) == "nothing 3", "texts are translated, or stay english");
+Lang.Use("en");
+Check(Lang.T("PLAY") == "PLAY", "and back");
+Updates.Run(Check);
 Console.WriteLine($"launcher: {fail} failures");
 return fail == 0 ? 0 : 1;

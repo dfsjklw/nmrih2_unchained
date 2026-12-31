@@ -46,7 +46,7 @@ static bool Stays(const net::Info& i, const Mod& m) {  // unless it needs a mod 
 static Plan Compare(const net::Info& i) {
     Plan p;
     if (i.build != std::to_string(kGameBuild)) {
-        p.missing.push_back(L"Game version " + Wide(i.build));
+        p.missing.push_back(lang::Error(L"Game version " + Wide(i.build)));
         p.get.push_back({L"NMRiH2", std::to_wstring(kGameBuild) + L" > " + Wide(i.build)});
     }
     for (auto& w : i.mods) {

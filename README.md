@@ -20,15 +20,13 @@ No game files are changed so you can still launch the Steam version cleanly.
 You need the game on Steam, Steam running, and the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64).
 
 1. Unpack the zip into a new folder, outside the game's folder
-2. Run `NMRiH2 Unchained.exe`
+2. Run `NMRiH2 Unchained.exe` and press **PLAY**
 
 The key left of 1 opens the console.
 
 ## Updating
 
-1. Close the game and the launcher
-2. Unpack the new zip into your Unchained folder and replace everything it asks about
-3. Run `NMRiH2 Unchained.exe`
+Open the launcher and press **UPDATE**. Your saves, settings and mods stay.
 
 ## Account progression
 
@@ -44,7 +42,6 @@ The key left of 1 opens the console.
   [Responders]
   SteamCloud=0
   ```
-- The SERVERS and MODS menus use the game's language. So far that covers English, Simplified Chinese (by dfsjklw) and Spanish (by Braks)
 
 
 ## Servers
@@ -120,7 +117,7 @@ Each of these has its own page with a download and instructions. They also work 
 
 ## Building
 
-Clone with `git clone --recursive`, since the mods above are submodules that the tests use. Then run `build.bat`. You need Visual Studio C++ and the .NET 10 SDK. `build.bat release` also packs the zip.
+Clone with `git clone --recursive`, since the mods above are submodules that the tests use. Then run `build.bat`. You need Visual Studio C++ and the .NET 10 SDK. `build.bat release` also packs the zip and needs Python.
 
 Game updates will break this until the addresses in `sdk\game.h` are updated. Until then, the launcher keeps the last version that worked, which may not get along with the new game files.
 
@@ -139,7 +136,7 @@ Fork it, along with the mod repositories in `.gitmodules`. There's no server to 
 4. If everything is certain, run it again with `--write <Steam build number>` and skip to step 6. The build number is in `steamapps\appmanifest_292000.acf`
 5. Otherwise copy the values from `build\game.h` into `sdk\game.h` by hand, without the `#error` line. Put the same `PeTimestamp` in `launcher\Game.cs`, then run `python sdk\find.py save "<the same exe>"` so the next update has fresh signatures
 6. Run `build.bat`, then host a match, shoot something, die, and have someone join. The script does not check member offsets or the `Vt` constants, and those crash the game when theyre wrong. `game\Unchained\unchained.log` says what went wrong on our side, `game\UserData\Saved\Crashes` has the rest
-7. Raise `kUnchained` in `core\needs.h`, run `build.bat` and `build.bat release`, and upload the zip
+7. Raise `kUnchained` in `core\needs.h`, run `build.bat` and `build.bat release`, and upload the zip to a GitHub release tagged like `v1.4.0`. If you forked it, put your repository in `launcher\Updater.cs`
 8. Rebuild the C++ mods too, since they use the same addresses. `build.bat plugins` packs them
 
 If you change what servers and clients say to each other, raise `kProtocol` in `core\net.h`.
