@@ -29,6 +29,9 @@ static bool g_on = false;
 static Settings g_settings;
 static std::map<void*, LiveSet> g_sets;
 static ULONGLONG g_nextScan = 0;
+static ULONGLONG g_nextCfgCheck = 0;
+static std::filesystem::file_time_type g_cfgMtime{};
+static bool g_hasCfgMtime = false;
 static AttrChangeFn oCurrent = nullptr;
 static AttrChangeFn oBase = nullptr;
 
@@ -65,32 +68,56 @@ static LiveSet& Track(void* set, bool& wasNew) {
 
 static float F(const char* key, float def) { return float(g_api->setting(g_self, key, double(def))); }
 
+static bool GetConfigPath(std::filesystem::path& outPath) {
+    if (!g_api || !g_api->folder) return false;
+    const wchar_t* dir = g_api->folder(g_self);
+    if (!dir || !dir[0]) return false;
+    outPath = std::filesystem::path(dir) / L"config.ini";
+    return true;
+}
+
 static void ReadSettings() {
     Settings s;
-    s.useConfigFile = g_api->setting(g_self, "UseConfigFile", 1) != 0;
-    if (s.useConfigFile && g_api->folder) {
-        const wchar_t* dir = g_api->folder(g_self);
-        if (dir && dir[0]) {
-            const std::filesystem::path cfgPath = std::filesystem::path(dir) / L"config.ini";
-            if (!std::filesystem::exists(cfgPath)) {
-                std::ofstream out(cfgPath, std::ios::binary | std::ios::trunc);
-                if (out) {
-                    const std::string text = FormatConfigIni(s);
-                    out.write(text.data(), static_cast<std::streamsize>(text.size()));
-                    g_api->log(g_self, "custom-difficulty: created default config.ini");
-                }
-            } else {
-                std::ifstream in(cfgPath, std::ios::binary);
-                if (in) {
-                    std::ostringstream ss;
-                    ss << in.rdbuf();
-                    ParseConfigIni(ss.str(), s);
-                }
+    const bool wantFile = g_api->setting(g_self, "UseConfigFile", 1) != 0;
+    std::filesystem::path cfgPath;
+    if (wantFile && GetConfigPath(cfgPath)) {
+        std::error_code ec;
+        const bool exists = std::filesystem::exists(cfgPath, ec);
+        if (!ec && !exists) {
+            std::ofstream out(cfgPath, std::ios::binary | std::ios::trunc);
+            if (out) {
+                const std::string text = FormatConfigIni(s);
+                out.write(text.data(), static_cast<std::streamsize>(text.size()));
+                out.flush();
+                g_api->log(g_self, "custom-difficulty: created default config.ini");
+                const auto mt = std::filesystem::last_write_time(cfgPath, ec);
+                g_hasCfgMtime = !ec;
+                if (!ec) g_cfgMtime = mt;
+                s.useConfigFile = true;
+                g_settings = s;
+                return;
             }
-            g_settings = s;
-            return;
+            g_api->log(g_self, "custom-difficulty: failed to create config.ini, falling back to UI settings");
+        } else if (!ec && exists) {
+            std::ifstream in(cfgPath, std::ios::binary);
+            if (in) {
+                std::ostringstream ss;
+                ss << in.rdbuf();
+                ParseConfigIni(ss.str(), s);
+                const auto mt = std::filesystem::last_write_time(cfgPath, ec);
+                g_hasCfgMtime = !ec;
+                if (!ec) g_cfgMtime = mt;
+                s.useConfigFile = true;
+                g_settings = s;
+                return;
+            }
+            g_api->log(g_self, "custom-difficulty: failed to open config.ini, falling back to UI settings");
+        } else {
+            g_api->log(g_self, "custom-difficulty: failed to stat config.ini, falling back to UI settings");
         }
     }
+    s.useConfigFile = false;
+    g_hasCfgMtime = false;
     s.lootOverride = g_api->setting(g_self, "LootOverride", 1) != 0;
     s.ammoSpawn = F("AmmoSpawn", 1.0f);
     s.weaponSpawn = F("WeaponSpawn", 1.0f);
@@ -131,15 +158,16 @@ static void DumpReport(const char* reason, bool printToScreen) {
     std::snprintf(buf, sizeof(buf),
                   "diag: config[%s]: LootOverride=%d ZombieOverride=%d SpawnRate=%.2f ThreatTime=%.2f MaxThreat=%+.2f "
                   "PrimeChance=%+.2f RunnerChance=%+.2f Dist=(%.2f,%.2f,%.2f) Max=(%.2f,%.2f,%.2f) "
-                  "CD=(%.2f,%.2f,%.2f) Speed=%.2f Ammo=%.2f Weapon=%.2f Utility=%.2f Supply=%.2f",
-                  g_settings.useConfigFile ? "config.ini" : "ui",
-                  g_settings.lootOverride ? 1 : 0, g_settings.zombieOverride ? 1 : 0, g_settings.zombieSpawnRate,
-                  g_settings.threatTimeScale, g_settings.maxThreatBonus, g_settings.primeChanceAdd,
-                  g_settings.runnerChanceAdd, g_settings.shamblerDistribution, g_settings.runnerDistribution,
-                  g_settings.primeDistribution, g_settings.shamblerMaxCount, g_settings.runnerMaxCount,
-                  g_settings.primeMaxCount, g_settings.shamblerCooldown, g_settings.runnerCooldown,
-                  g_settings.primeCooldown, g_settings.zombieSpeed, g_settings.ammoSpawn, g_settings.weaponSpawn,
-                  g_settings.utilitySpawn, g_settings.supplySpawn);
+                  "CD=(%.2f,%.2f,%.2f) Speed=%.2f Ammo=%.2f Weapon=%.2f Utility=%.2f Supply=%.2f "
+                  "GunAmmo=(%.2f,%.2f) AmmoBox=%.2f",
+                  g_settings.useConfigFile ? "config.ini" : "ui", g_settings.lootOverride ? 1 : 0,
+                  g_settings.zombieOverride ? 1 : 0, g_settings.zombieSpawnRate, g_settings.threatTimeScale,
+                  g_settings.maxThreatBonus, g_settings.primeChanceAdd, g_settings.runnerChanceAdd,
+                  g_settings.shamblerDistribution, g_settings.runnerDistribution, g_settings.primeDistribution,
+                  g_settings.shamblerMaxCount, g_settings.runnerMaxCount, g_settings.primeMaxCount,
+                  g_settings.shamblerCooldown, g_settings.runnerCooldown, g_settings.primeCooldown,
+                  g_settings.zombieSpeed, g_settings.ammoSpawn, g_settings.weaponSpawn, g_settings.utilitySpawn,
+                  g_settings.supplySpawn, g_settings.firearmMinAmmo, g_settings.firearmMaxAmmo, g_settings.ammoBoxAmmo);
     g_api->log(g_self, buf);
 
     float liveSpawn = 0.0f, liveShambler = 0.0f, liveAmmo = 0.0f, liveWeapon = 0.0f;
@@ -169,13 +197,40 @@ static void DumpReport(const char* reason, bool printToScreen) {
 
     if (printToScreen) {
         wchar_t msg[256];
+        const wchar_t* src = g_settings.useConfigFile ? L"config.ini" : L"ui";
         if (hasLive)
             swprintf_s(msg,
-                       L"[custom-difficulty] SpawnRate=%.2f ShamblerMax=%.2f Ammo=%.2f Weapon=%.2f (see unchained.log)",
-                       liveSpawn, liveShambler, liveAmmo, liveWeapon);
+                       L"[custom-difficulty|%ls] SpawnRate=%.2f ShamblerMax=%.2f Ammo=%.2f Weapon=%.2f (see unchained.log)",
+                       src, liveSpawn, liveShambler, liveAmmo, liveWeapon);
         else
-            swprintf_s(msg, L"[custom-difficulty] no live UKAttributeSet_Global found yet (see unchained.log)");
+            swprintf_s(msg, L"[custom-difficulty|%ls] no live UKAttributeSet_Global found yet (see unchained.log)", src);
         g_api->print(g_self, msg);
+    }
+}
+
+static bool CheckConfigFileModified() {
+    if (!g_settings.useConfigFile) return false;
+    std::filesystem::path cfgPath;
+    if (!GetConfigPath(cfgPath)) return false;
+    std::error_code ec;
+    const auto mt = std::filesystem::last_write_time(cfgPath, ec);
+    if (ec) return false;
+    if (!g_hasCfgMtime || mt != g_cfgMtime) {
+        ReadSettings();
+        g_api->log(g_self, "custom-difficulty: reloaded modified config.ini");
+        return true;
+    }
+    return false;
+}
+
+static void RestoreTrackedSets() {
+    for (auto it = g_sets.begin(); it != g_sets.end();) {
+        if (Object(it->second.objIndex) != it->first) {
+            it = g_sets.erase(it);
+            continue;
+        }
+        it->second.state.RestoreAll(static_cast<char*>(it->first));
+        ++it;
     }
 }
 
@@ -194,7 +249,8 @@ static void ScanAndSync(bool forceScan = false, bool forceApply = false) {
     }
 
     const ULONGLONG now = GetTickCount64();
-    const bool shouldScan = forceScan || g_sets.empty() || now >= g_nextScan;
+    const bool hasWorld = !(g_api && g_api->world) || (g_api->world() != nullptr);
+    const bool shouldScan = forceScan || (hasWorld && now >= g_nextScan);
     if (!shouldScan) {
         if (forceApply) {
             for (auto& [ptr, live] : g_sets) {
@@ -206,7 +262,7 @@ static void ScanAndSync(bool forceScan = false, bool forceApply = false) {
         }
         return;
     }
-    g_nextScan = now + 5000;
+    g_nextScan = now + (g_sets.empty() ? 1000 : 5000);
 
     // Discover any live UKAttributeSet_Global instances (handles Beginner where no GE fires)
     bool discoveredAny = false;
@@ -243,7 +299,7 @@ static void HandleAttrChange(void* set, const void* attr, float* newValue, bool 
         live.state.RecordVanilla(propOff, *newValue, true);
         return;
     }
-    if (g_on) {
+    if (g_on && !(g_api && g_api->joined())) {
         const float incoming = *newValue;
         // Call AFTER oCurrent so we aren't clamped to [0.01, 1.0] by vanilla PreAttributeChange.
         const float applied = live.state.Intercept(propOff, incoming, false, g_settings);
@@ -296,7 +352,7 @@ static bool Event(int event, intptr_t arg) {
             break;
         case UC_DISABLE:
             g_on = false;
-            ScanAndSync(false, true);
+            RestoreTrackedSets();
             break;
         case UC_SETTINGS:
             ReadSettings();
@@ -308,9 +364,20 @@ static bool Event(int event, intptr_t arg) {
         case UC_LEVEL:
             g_sets.clear();
             g_nextScan = 0;
+            g_nextCfgCheck = 0;
+            ReadSettings();
             break;
         case UC_TICK:
-            if (g_on) ScanAndSync(false, false);
+            if (g_on) {
+                const ULONGLONG now = GetTickCount64();
+                bool cfgChanged = false;
+                if (now >= g_nextCfgCheck) {
+                    g_nextCfgCheck = now + 5000;
+                    cfgChanged = CheckConfigFileModified();
+                }
+                ScanAndSync(false, cfgChanged);
+                if (cfgChanged && g_settings.logReport && !g_sets.empty()) DumpReport("config.ini-changed", false);
+            }
             break;
         case UC_CHAT:
             if (g_on && arg && !_wcsicmp(reinterpret_cast<const wchar_t*>(arg), L"!diff")) {

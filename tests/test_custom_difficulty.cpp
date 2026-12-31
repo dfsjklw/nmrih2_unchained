@@ -88,11 +88,12 @@ int main() {
     Expect(Near(lootOut, 1.0f), "Intercept overrides mid-match AmmoSpawn 0.25 -> 1.0");
     Expect(Near(rateOut, 16.0f), "Intercept multiplies mid-match ZombieSpawnRate 2.0 * 8.0 -> 16.0");
 
-    // Test 4: RestoreAll on UC_DISABLE
+    // Test 4: RestoreAll on UC_DISABLE restores CurrentValue while leaving live BaseValue untouched
+    SetAttr(buf, 0x1c8, 0.75f, 9.9f);
     tracked.RestoreAll(buf);
     Expect(Near(GetCur(buf, 0x1c8), 0.25f), "RestoreAll restores updated vanilla AmmoSpawn 0.25");
     Expect(Near(GetCur(buf, 0x088), 2.0f), "RestoreAll restores updated vanilla ZombieSpawnRate 2.0");
-    Expect(Near(GetBase(buf, 0x1c8), 0.5f), "RestoreAll restores original vanilla base AmmoSpawn 0.5");
+    Expect(Near(GetBase(buf, 0x1c8), 0.75f), "RestoreAll leaves live BaseValue untouched");
 
     // Test 5: zombieOverride=true + additive fields + safe clamping
     Settings o;
@@ -156,11 +157,16 @@ int main() {
            "INI round-trip preserves values");
 
     Settings iniEdge;
-    ParseConfigIni("\xEF\xBB\xBF; comment\n[Settings]\nZombieSpawnRate = 999\nAmmoSpawn = -5\nLootOverride = off\n",
-                   iniEdge);
-    Expect(Near(iniEdge.zombieSpawnRate, 16.0f), "INI clamps ZombieSpawnRate to 16");
-    Expect(Near(iniEdge.ammoSpawn, 0.0f), "INI clamps AmmoSpawn to 0");
-    Expect(!iniEdge.lootOverride, "INI parses 'off' as false");
+    ParseConfigIni(
+        "\xEF\xBB\xBF; comment\n[Settings]\nZombieSpawnRate = 999 ; clamp\nAmmoSpawn = -5 # clamp\n"
+        "LootOverride = off ; inline comment\nWeaponSpawn = 2.5abc\nFirearmMinAmmo = 1.75\nAmmoBoxAmmo = 2.25\n",
+        iniEdge);
+    Expect(Near(iniEdge.zombieSpawnRate, 16.0f), "INI clamps ZombieSpawnRate to 16 (with inline comment)");
+    Expect(Near(iniEdge.ammoSpawn, 0.0f), "INI clamps AmmoSpawn to 0 (with inline comment)");
+    Expect(!iniEdge.lootOverride, "INI parses 'off' with inline comment as false");
+    Expect(Near(iniEdge.weaponSpawn, 1.0f), "INI rejects float with trailing garbage (2.5abc)");
+    Expect(Near(iniEdge.firearmMinAmmo, 1.75f) && Near(iniEdge.ammoBoxAmmo, 2.25f),
+           "INI parses FirearmMinAmmo and AmmoBoxAmmo");
 
     if (g_failures == 0)
         printf("test_custom_difficulty ok\n");

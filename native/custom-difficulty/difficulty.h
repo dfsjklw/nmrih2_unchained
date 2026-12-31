@@ -71,19 +71,27 @@ inline std::string ToLowerAscii(std::string_view s) {
     return out;
 }
 
+inline std::string_view StripInlineComment(std::string_view s) {
+    const size_t semi = s.find(';');
+    const size_t hash = s.find('#');
+    const size_t cut = std::min(semi, hash);
+    if (cut != std::string_view::npos) s = s.substr(0, cut);
+    return TrimAscii(s);
+}
+
 inline bool ParseBoolValue(std::string_view v, bool fallback) {
-    const std::string l = ToLowerAscii(TrimAscii(v));
+    const std::string l = ToLowerAscii(StripInlineComment(v));
     if (l == "1" || l == "true" || l == "yes" || l == "on") return true;
     if (l == "0" || l == "false" || l == "no" || l == "off") return false;
     return fallback;
 }
 
 inline bool ParseFloatValue(std::string_view v, float& out) {
-    std::string tmp(TrimAscii(v));
+    const std::string tmp(StripInlineComment(v));
     if (tmp.empty()) return false;
     char* end = nullptr;
     const float val = std::strtof(tmp.c_str(), &end);
-    if (end == tmp.c_str() || !std::isfinite(val)) return false;
+    if (end == tmp.c_str() || *end != '\0' || !std::isfinite(val)) return false;
     out = val;
     return true;
 }
@@ -104,7 +112,7 @@ inline int ParseConfigIni(std::string_view text, Settings& s) {
         const size_t eq = line.find('=');
         if (eq == std::string_view::npos) continue;
         const std::string key = ToLowerAscii(TrimAscii(line.substr(0, eq)));
-        const std::string_view val = TrimAscii(line.substr(eq + 1));
+        const std::string_view val = StripInlineComment(line.substr(eq + 1));
         float f = 0.0f;
         if (key == "lootoverride") { s.lootOverride = ParseBoolValue(val, s.lootOverride); ++applied; }
         else if (key == "ammospawn" && ParseFloatValue(val, f)) { s.ammoSpawn = std::clamp(f, 0.0f, 5.0f); ++applied; }
@@ -320,7 +328,7 @@ struct TrackedSet {
         if (!initialized || !setMem) return;
         for (int i = 0; i < kAttrCount; ++i) {
             const int off = kAttrs[i].offset;
-            WriteFloat(setMem, off + 8, vanillaBase[i]);
+            // BaseValue is never modified by this mod; restore CurrentValue only.
             WriteFloat(setMem, off + 12, vanillaCurrent[i]);
         }
     }
