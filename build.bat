@@ -59,6 +59,8 @@ cl %FLAGS% tests\test_progress.cpp /Fe:build\test_progress.exe /link shlwapi.lib
 build\test_progress.exe build\progresstest core\tables.json tests\answer_shapes.json || exit /b 1
 cl %FLAGS% tests\test_progression.cpp /Fe:build\test_progression.exe /link shlwapi.lib || exit /b 1
 build\test_progression.exe build\progressiontest core\tables.json tests\answer_shapes.json || exit /b 1
+cl %FLAGS% tests\test_custom_difficulty.cpp /Fe:build\test_custom_difficulty.exe || exit /b 1
+build\test_custom_difficulty.exe || exit /b 1
 cl %FLAGS% tests\test_net.cpp /Fe:build\test_net.exe || exit /b 1
 build\test_net.exe || exit /b 1
 cl %FLAGS% tests\test_steamnet.cpp /Fe:build\test_steamnet.exe || exit /b 1
@@ -96,6 +98,7 @@ if exist files\mods rmdir /s /q files\mods
 xcopy /e /i /q /y mods files\mods >nul || exit /b 1
 copy /y docs\scripting.html files\core >nul || exit /b 1
 copy /y build\native\progression.dll files\mods\progression\mod.dll >nul || exit /b 1
+copy /y build\native\custom-difficulty.dll files\mods\custom-difficulty\mod.dll >nul || exit /b 1
 cl %FLAGS% tests\test_core.cpp %OBJS% /Fe:build\test_core.exe /link %LIBS% || exit /b 1
 for %%r in (testroot testroot2) do (
   if exist build\%%r rmdir /s /q build\%%r
@@ -166,7 +169,7 @@ exit /b 0
 set FLAGS=/nologo /std:c++20 /O2 /W4 /EHsc /MT /DNOMINMAX /DUNICODE /D_UNICODE /utf-8 /I.
 set LIBS=shlwapi.lib user32.lib gdi32.lib gdiplus.lib ole32.lib advapi32.lib
 if not exist build\native mkdir build\native
-for %%m in (native\progression plugins\source-maps\src plugins\all-runners\src) do call :native %%m || exit /b 1
+for %%m in (native\progression native\custom-difficulty plugins\source-maps\src plugins\all-runners\src) do call :native %%m || exit /b 1
 exit /b 0
 :native
 set "M=%1"

@@ -12,7 +12,7 @@
 namespace addon {
 namespace fs = std::filesystem;
 
-static bool BuiltIn(const std::wstring& id) { return id == L"progression"; }
+static bool BuiltIn(const std::wstring& id) { return id == L"progression" || id == L"custom-difficulty"; }
 
 static std::wstring Hash(const fs::path& file) {
     std::ifstream f(file, std::ios::binary);

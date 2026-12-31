@@ -79,7 +79,12 @@ Open the launcher and press **UPDATE**. Your saves, settings and mods stay.
 
 ### Progression
 
-The only mod that comes with Unchained, off by default. It brings back XP, levels, credits and retirement, using the original game's values.
+Included with Unchained, off by default. It brings back XP, levels, credits and retirement, using the original game's values.
+
+
+### Custom Difficulty
+
+Included with Unchained, off by default. Hooks `UKAttributeSet_Global` so hosts can independently adjust loot density, threat level, zombie spawn rate (up to 16×), per-type distribution, max counts, cooldowns, ammo spawns, and movement speed.
 
 
 ### More mods
