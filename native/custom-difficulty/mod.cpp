@@ -25,6 +25,7 @@ static void* g_self = nullptr;
 static bool g_on = false;
 static Settings g_settings;
 static std::map<void*, LiveSet> g_sets;
+static ULONGLONG g_nextScan = 0;
 static AttrChangeFn oCurrent = nullptr;
 static AttrChangeFn oBase = nullptr;
 
@@ -102,12 +103,15 @@ static void DumpReport(const char* reason, bool printToScreen) {
     g_api->log(g_self, buf);
     std::snprintf(buf, sizeof(buf),
                   "diag: config: LootOverride=%d ZombieOverride=%d SpawnRate=%.2f ThreatTime=%.2f MaxThreat=%+.2f "
-                  "Ammo=%.2f Weapon=%.2f Utility=%.2f Supply=%.2f ShamblerMax=%.2f RunnerMax=%.2f PrimeMax=%.2f "
-                  "Speed=%.2f",
+                  "PrimeChance=%+.2f RunnerChance=%+.2f Dist=(%.2f,%.2f,%.2f) Max=(%.2f,%.2f,%.2f) "
+                  "CD=(%.2f,%.2f,%.2f) Speed=%.2f Ammo=%.2f Weapon=%.2f Utility=%.2f Supply=%.2f",
                   g_settings.lootOverride ? 1 : 0, g_settings.zombieOverride ? 1 : 0, g_settings.zombieSpawnRate,
-                  g_settings.threatTimeScale, g_settings.maxThreatBonus, g_settings.ammoSpawn, g_settings.weaponSpawn,
-                  g_settings.utilitySpawn, g_settings.supplySpawn, g_settings.shamblerMaxCount,
-                  g_settings.runnerMaxCount, g_settings.primeMaxCount, g_settings.zombieSpeed);
+                  g_settings.threatTimeScale, g_settings.maxThreatBonus, g_settings.primeChanceAdd,
+                  g_settings.runnerChanceAdd, g_settings.shamblerDistribution, g_settings.runnerDistribution,
+                  g_settings.primeDistribution, g_settings.shamblerMaxCount, g_settings.runnerMaxCount,
+                  g_settings.primeMaxCount, g_settings.shamblerCooldown, g_settings.runnerCooldown,
+                  g_settings.primeCooldown, g_settings.zombieSpeed, g_settings.ammoSpawn, g_settings.weaponSpawn,
+                  g_settings.utilitySpawn, g_settings.supplySpawn);
     g_api->log(g_self, buf);
 
     float liveSpawn = 0.0f, liveShambler = 0.0f, liveAmmo = 0.0f, liveWeapon = 0.0f;
@@ -126,10 +130,10 @@ static void DumpReport(const char* reason, bool printToScreen) {
             std::snprintf(buf, sizeof(buf), "diag:   %s: vanilla=(%.2f, %.2f) -> live=(%.2f, %.2f)%s", kAttrs[i].name,
                           vanBase, vanCur, liveBase, liveCur, modified ? " [MODIFIED]" : "");
             g_api->log(g_self, buf);
-            if (i == 5) liveSpawn = liveCur;
-            if (i == 10) liveShambler = liveCur;
-            if (i == 25) liveAmmo = liveCur;
-            if (i == 26) liveWeapon = liveCur;
+            if (i == kIdxSpawnRate) liveSpawn = liveCur;
+            if (i == kIdxShamblerMax) liveShambler = liveCur;
+            if (i == kIdxAmmoSpawn) liveAmmo = liveCur;
+            if (i == kIdxWeaponSpawn) liveWeapon = liveCur;
         }
     }
 
@@ -147,7 +151,7 @@ static void DumpReport(const char* reason, bool printToScreen) {
     }
 }
 
-static void ScanAndSync() {
+static void ScanAndSync(bool forceScan = false, bool forceApply = false) {
     // Prune dead objects first
     for (auto it = g_sets.begin(); it != g_sets.end();) {
         if (Object(it->second.objIndex) != it->first)
@@ -155,6 +159,26 @@ static void ScanAndSync() {
         else
             ++it;
     }
+
+    if (g_api && g_api->joined()) {
+        for (auto& [ptr, live] : g_sets) live.state.RestoreAll(static_cast<char*>(ptr));
+        return;
+    }
+
+    const ULONGLONG now = GetTickCount64();
+    const bool shouldScan = forceScan || g_sets.empty() || now >= g_nextScan;
+    if (!shouldScan) {
+        if (forceApply) {
+            for (auto& [ptr, live] : g_sets) {
+                if (g_on)
+                    live.state.ApplyAll(static_cast<char*>(ptr), g_settings);
+                else
+                    live.state.RestoreAll(static_cast<char*>(ptr));
+            }
+        }
+        return;
+    }
+    g_nextScan = now + 5000;
 
     // Discover any live UKAttributeSet_Global instances (handles Beginner where no GE fires)
     bool discoveredAny = false;
@@ -165,10 +189,12 @@ static void ScanAndSync() {
         bool wasNew = false;
         LiveSet& live = Track(o, wasNew);
         if (wasNew) discoveredAny = true;
-        if (g_on)
-            live.state.ApplyAll(static_cast<char*>(o), g_settings);
-        else
-            live.state.RestoreAll(static_cast<char*>(o));
+        if (wasNew || forceApply) {
+            if (g_on)
+                live.state.ApplyAll(static_cast<char*>(o), g_settings);
+            else
+                live.state.RestoreAll(static_cast<char*>(o));
+        }
     }
     if (g_on && g_settings.logReport && discoveredAny) DumpReport("match-init", false);
 }
@@ -238,28 +264,29 @@ static bool Event(int event, intptr_t arg) {
         case UC_ENABLE:
             g_on = true;
             ReadSettings();
-            ScanAndSync();
+            ScanAndSync(true, true);
             break;
         case UC_DISABLE:
             g_on = false;
-            ScanAndSync();
+            ScanAndSync(false, true);
             break;
         case UC_SETTINGS:
             ReadSettings();
             if (g_on) {
-                ScanAndSync();
+                ScanAndSync(true, true);
                 if (g_settings.logReport && !g_sets.empty()) DumpReport("settings-changed", false);
             }
             break;
         case UC_LEVEL:
             g_sets.clear();
+            g_nextScan = 0;
             break;
         case UC_TICK:
-            if (g_on) ScanAndSync();
+            if (g_on) ScanAndSync(false, false);
             break;
         case UC_CHAT:
             if (g_on && arg && !_wcsicmp(reinterpret_cast<const wchar_t*>(arg), L"!diff")) {
-                ScanAndSync();
+                ScanAndSync(true, true);
                 DumpReport("chat:!diff", true);
                 return true;
             }

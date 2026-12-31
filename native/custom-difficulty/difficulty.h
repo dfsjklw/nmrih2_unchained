@@ -97,6 +97,11 @@ inline constexpr AttrMeta kAttrs[kAttrCount] = {
     {"AmmoBoxSpawnedAmmoCountMultiplier", 0x228, Group::Loot, Kind::Mul, 0.0f, 32.0f},
 };
 
+constexpr int kIdxSpawnRate = 5;
+constexpr int kIdxShamblerMax = 10;
+constexpr int kIdxAmmoSpawn = 25;
+constexpr int kIdxWeaponSpawn = 26;
+
 inline int IndexFromOffset(int offset) {
     if (offset < kFirstAttrOffset || offset > kLastAttrOffset) return -1;
     const int delta = offset - kFirstAttrOffset;
