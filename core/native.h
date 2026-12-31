@@ -187,6 +187,7 @@ static bool Alive() {
 // the social screen and the menu during a match get made from these templates
 static int NoAssignments() {
     int n = 0;
+    if (guard::g_keeper) return n;
     const uint64_t panel = N("Panel_WeeklyAssignments");
     Each([&](void* o, char*) {
         if (NameOf(o) == panel) {
@@ -221,7 +222,8 @@ static bool Look() {
         return false;
     });
     if (!g_menu.deploy || !solo || !g_menu.options) return true;
-    const std::set<uint64_t> gone{N("Panel_GlobalLobbyOptions"), N("HellMode"), N("W_ChallengeLogPanel")};
+    std::set<uint64_t> gone{N("Panel_GlobalLobbyOptions"), N("HellMode")};
+    if (!guard::g_keeper) gone.insert(N("W_ChallengeLogPanel"));  // whoever answers for the responders has these too
     const uint64_t clear = N("W_Button_Clear"), look = N("WS_Selection"), table = N("Panel_OptionTable");
     Each([&](void* o, char*) {
         const uint64_t n = NameOf(o);

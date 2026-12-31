@@ -1,5 +1,6 @@
 #pragma once
 #include "../../core/backend.h"
+#include "weekly.h"
 #include "xp.h"
 
 namespace progress {
@@ -34,6 +35,14 @@ public:
         Count(save_["money"], "EC", g.credits);
         Write();
         return g;
+    }
+
+    void Leave() {
+        {
+            std::lock_guard l(lock_);
+            if (open_ && std::exchange(unwritten_, false)) Write();
+        }
+        Backend::Leave();
     }
 
     // -1 where the game gives nothing
@@ -224,6 +233,9 @@ protected:
 
     Value Own(const std::string& call, const Value& q) override {
         if (call == "purchasewithvirtualcurrency") return Buy(q, Str(q, "CurrencyId"));
+        if (call == "getassignments") return Weekly();
+        if (call == "claimassignmentrewards") return Claim(Str(q, "AssignmentId"));
+        if (call == "updateassignmentsstats") return Track(q);
         Value r = Backend::Own(call, q);
         if (call == "createcharacter" && fail_.empty())  // those who retired give somebody new a head start
             if (Value* c = Char(Str(r, "CharacterId")))
@@ -232,6 +244,86 @@ protected:
     }
 
 private:
+    bool unwritten_ = false;
+
+    // this week's, with what the player did so far
+    Value& Mine() {
+        Value& w = save_["weekly"];
+        if (const int64_t week = weekly::Week(now()); w.kind != Value::Object || w.Int("week") != week) {
+            w = Obj({{"week", week}, {"done", Obj()}, {"claimed", Lst()}, {"total", w.Int("total")}});
+            changed_ = true;
+        }
+        return w;
+    }
+
+    // every ten seconds during a match, only what's new. too often to write each time
+    Value Track(const Value& q) {
+        Value& done = Mine()["done"];
+        if (const Value* s = q.Find("Stats"))
+            for (auto& p : Picks()) {
+                const std::string stat(weekly::Find(p.task)->stat);
+                if (const int64_t n = std::clamp<int64_t>(s->Int(stat), 0, 1000)) {
+                    Count(done, stat, n);
+                    unwritten_ = true;
+                }
+            }
+        return Obj();
+    }
+
+    const weekly::Pick (&Picks())[4] { return weekly::kBundles[Mine().Int("week") % std::size(weekly::kBundles)]; }
+
+    static Value Rewards(int tier) {
+        Value l = Lst();
+        for (auto [money, n] : {std::pair{"EC", weekly::kCredits[tier - 1]}, {"PC", weekly::kMerits[tier - 1]}})
+            if (n) l.items.push_back(Obj({{"Type", "Currency"}, {"CurrencyType", money}, {"Amount", n}}));
+        return l;
+    }
+
+    Value Weekly() {
+        const Value w = Mine();
+        changed_ |= std::exchange(unwritten_, false);
+        Value l = Lst();
+        for (auto& p : Picks()) {
+            const weekly::Task& t = *weekly::Find(p.task);
+            const std::string id = weekly::Id(p), stat(t.stat);
+            const int64_t goal = t.goal[p.tier - 1], have = std::min(goal, w.Find("done")->Int(stat));
+            l.items.push_back(
+                Obj({{"Id", id},
+                     {"State", Has(w.Find("claimed"), id) ? "Claimed" : have < goal ? "InProgress" : "Completed"},
+                     {"Stats", Lst({Obj({{"StatName", stat}, {"Goal", goal}, {"Progress", have}})})},
+                     {"Rewards", Rewards(p.tier)}}));
+        }
+        const int64_t week = w.Int("week");
+        return Obj({{"LifetimeCompleted", w.Int("total")},
+                    {"BundleId", "Bundle" + std::to_string(week % int64_t(std::size(weekly::kBundles)) + 1)},
+                    {"FinishTimestamp", weekly::End(week)},
+                    {"Assignments", l}});
+    }
+
+    Value Claim(const std::string& id) {
+        Value& w = Mine();
+        for (auto& p : Picks()) {
+            const weekly::Task& t = *weekly::Find(p.task);
+            if (local::Lower(weekly::Id(p)) != local::Lower(id) || Has(w.Find("claimed"), weekly::Id(p)) ||
+                w["done"].Int(std::string(t.stat)) < t.goal[p.tier - 1])
+                continue;
+            w["claimed"].items.push_back(weekly::Id(p));
+            Count(w, "total", 1);
+            Value paid = Lst();
+            for (auto& r : Rewards(p.tier).items) {
+                const std::string money = Str(r, "CurrencyType");
+                Count(save_["money"], money, r.Int("Amount"));
+                paid.items.push_back(Obj({{"VirtualCurrency", money},
+                                          {"Balance", save_["money"].Int(money)},
+                                          {"BalanceChange", r.Int("Amount")}}));
+            }
+            changed_ = true;
+            return Obj({{"Items", Lst()}, {"VirtualCurrencies", paid}});
+        }
+        fail_ = "nothing to claim";
+        return Obj();
+    }
+
     bool Reached(Value& c, const Value& all, const std::string& skill, const std::string& instead) {
         const Value* r = all.Find(skill);
         const Value& have = c["data"]["skills"];

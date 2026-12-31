@@ -491,6 +491,40 @@ int main(int, char** argv) {
                 R"({"CatalogVersion":"NMRiH2Equipment","ItemId":"ObjectiveItem:ID_Gear_RescueBeacon","VirtualCurrency":"EC"})")),
             "no rescue beacons");
         {
+            const int64_t week = weekly::Week(clock);
+            const auto& picks = weekly::kBundles[week % std::size(weekly::kBundles)];
+            const weekly::Task &hard = *weekly::Find(picks[0].task), &easy = *weekly::Find(picks[2].task);
+            const auto list = [&] { return at(own("GetAssignments"), {"Data", "Assignments"}).items; };
+            const auto count = [&](const weekly::Task& t, int n) {
+                return ok(own("UpdateAssignmentsStats",
+                              "{\"Stats\":{\"" + std::string(t.stat) + "\":" + std::to_string(n) + ",\"else\":9}}"));
+            };
+            const auto done = [&](int i) { return list().at(i).Find("Stats")->items.at(0).Int("Progress"); };
+            const auto claim = [&](int i) {
+                return own("ClaimAssignmentRewards",
+                           "{\"BundleId\":\"\",\"AssignmentId\":\"" + weekly::Id(picks[i]) + "\"}");
+            };
+            bool known = true;
+            for (auto& bundle : weekly::kBundles)
+                for (auto& pick : bundle) known &= weekly::Find(pick.task) != nullptr;
+            const int64_t ends = at(own("GetAssignments"), {"Data", "FinishTimestamp"}).Int();
+            Check(known && list().size() == 4 && ends > clock && ends - clock <= weekly::kWeek &&
+                      Str(list()[0], "State") == "InProgress",
+                  "four challenges for the week");
+            const int64_t money = p.Look()["money"].Int("EC"), merits = p.Look()["money"].Int("PC");
+            Check(count(easy, easy.goal[0] - 1) && done(2) == easy.goal[0] - 1 && !ok(claim(2)) && count(easy, 5) &&
+                      done(2) == easy.goal[0] && Str(list()[2], "State") == "Completed" && done(0) == 0,
+                  "matches add up");
+            Check(ok(claim(2)) && !ok(claim(2)) && Str(list()[2], "State") == "Claimed" &&
+                      p.Look()["money"].Int("EC") == money + 500 && p.Look()["money"].Int("PC") == merits + 1,
+                  "and pay once");
+            count(hard, 3);
+            clock = ends;
+            Check(list().size() == 4 && done(0) == 0 && done(2) == 0 &&
+                      at(own("GetAssignments"), {"Data", "LifetimeCompleted"}).Int() == 1,
+                  "a new week starts from nothing");
+        }
+        {
             const std::string mine = Str(p.Look()["data"], "ActiveCharacterId"), before = json::Text(p.Look());
             p.Apply(m);
             Value sheet;

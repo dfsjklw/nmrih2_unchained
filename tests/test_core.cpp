@@ -1896,6 +1896,15 @@ int wmain(int argc, wchar_t** argv) {
                     Check(hidden(weekly) && !hidden(news) && hidden(table) && !hidden(skill) &&
                               menu::calls["SetVisibility"] == int(native::g_menu.gone.size()) + 1,
                           "no weekly assignments, on the social screen either");
+                    guard::g_keeper = weekly;
+                    native::g_menu = {};
+                    native::g_looked = 0;
+                    native::Tick();
+                    Check(!hidden(weekly) && hidden(table), "unless a mod answers for the responders");
+                    guard::g_keeper = nullptr;
+                    native::g_menu = {};
+                    native::g_looked = 0;
+                    native::Tick();
                 }
                 {
                     static int found;
