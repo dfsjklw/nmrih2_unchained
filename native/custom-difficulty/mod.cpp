@@ -2,7 +2,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <map>
+#include <sstream>
 #include <vector>
 
 #include "../../sdk/unchained.h"
@@ -64,6 +67,30 @@ static float F(const char* key, float def) { return float(g_api->setting(g_self,
 
 static void ReadSettings() {
     Settings s;
+    s.useConfigFile = g_api->setting(g_self, "UseConfigFile", 1) != 0;
+    if (s.useConfigFile && g_api->folder) {
+        const wchar_t* dir = g_api->folder(g_self);
+        if (dir && dir[0]) {
+            const std::filesystem::path cfgPath = std::filesystem::path(dir) / L"config.ini";
+            if (!std::filesystem::exists(cfgPath)) {
+                std::ofstream out(cfgPath, std::ios::binary | std::ios::trunc);
+                if (out) {
+                    const std::string text = FormatConfigIni(s);
+                    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+                    g_api->log(g_self, "custom-difficulty: created default config.ini");
+                }
+            } else {
+                std::ifstream in(cfgPath, std::ios::binary);
+                if (in) {
+                    std::ostringstream ss;
+                    ss << in.rdbuf();
+                    ParseConfigIni(ss.str(), s);
+                }
+            }
+            g_settings = s;
+            return;
+        }
+    }
     s.lootOverride = g_api->setting(g_self, "LootOverride", 1) != 0;
     s.ammoSpawn = F("AmmoSpawn", 1.0f);
     s.weaponSpawn = F("WeaponSpawn", 1.0f);
@@ -102,9 +129,10 @@ static void DumpReport(const char* reason, bool printToScreen) {
     std::snprintf(buf, sizeof(buf), "diag: === custom-difficulty report (%s) ===", reason ? reason : "manual");
     g_api->log(g_self, buf);
     std::snprintf(buf, sizeof(buf),
-                  "diag: config: LootOverride=%d ZombieOverride=%d SpawnRate=%.2f ThreatTime=%.2f MaxThreat=%+.2f "
+                  "diag: config[%s]: LootOverride=%d ZombieOverride=%d SpawnRate=%.2f ThreatTime=%.2f MaxThreat=%+.2f "
                   "PrimeChance=%+.2f RunnerChance=%+.2f Dist=(%.2f,%.2f,%.2f) Max=(%.2f,%.2f,%.2f) "
                   "CD=(%.2f,%.2f,%.2f) Speed=%.2f Ammo=%.2f Weapon=%.2f Utility=%.2f Supply=%.2f",
+                  g_settings.useConfigFile ? "config.ini" : "ui",
                   g_settings.lootOverride ? 1 : 0, g_settings.zombieOverride ? 1 : 0, g_settings.zombieSpawnRate,
                   g_settings.threatTimeScale, g_settings.maxThreatBonus, g_settings.primeChanceAdd,
                   g_settings.runnerChanceAdd, g_settings.shamblerDistribution, g_settings.runnerDistribution,
@@ -286,6 +314,7 @@ static bool Event(int event, intptr_t arg) {
             break;
         case UC_CHAT:
             if (g_on && arg && !_wcsicmp(reinterpret_cast<const wchar_t*>(arg), L"!diff")) {
+                ReadSettings();
                 ScanAndSync(true, true);
                 DumpReport("chat:!diff", true);
                 return true;

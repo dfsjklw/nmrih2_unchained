@@ -1,7 +1,12 @@
 #pragma once
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <string>
+#include <string_view>
 
 namespace custom_difficulty {
 
@@ -50,7 +55,128 @@ struct Settings {
 
     // Diagnostics
     bool logReport = false;
+    bool useConfigFile = true;
 };
+
+inline std::string_view TrimAscii(std::string_view s) {
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.remove_prefix(1);
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.remove_suffix(1);
+    return s;
+}
+
+inline std::string ToLowerAscii(std::string_view s) {
+    std::string out(s.size(), '\0');
+    for (size_t i = 0; i < s.size(); ++i)
+        out[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(s[i])));
+    return out;
+}
+
+inline bool ParseBoolValue(std::string_view v, bool fallback) {
+    const std::string l = ToLowerAscii(TrimAscii(v));
+    if (l == "1" || l == "true" || l == "yes" || l == "on") return true;
+    if (l == "0" || l == "false" || l == "no" || l == "off") return false;
+    return fallback;
+}
+
+inline bool ParseFloatValue(std::string_view v, float& out) {
+    std::string tmp(TrimAscii(v));
+    if (tmp.empty()) return false;
+    char* end = nullptr;
+    const float val = std::strtof(tmp.c_str(), &end);
+    if (end == tmp.c_str() || !std::isfinite(val)) return false;
+    out = val;
+    return true;
+}
+
+inline int ParseConfigIni(std::string_view text, Settings& s) {
+    if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF &&
+        static_cast<unsigned char>(text[1]) == 0xBB && static_cast<unsigned char>(text[2]) == 0xBF) {
+        text.remove_prefix(3);
+    }
+    int applied = 0;
+    size_t pos = 0;
+    while (pos <= text.size()) {
+        size_t nl = text.find('\n', pos);
+        if (nl == std::string_view::npos) nl = text.size();
+        std::string_view line = TrimAscii(text.substr(pos, nl - pos));
+        pos = (nl == text.size()) ? text.size() + 1 : nl + 1;
+        if (line.empty() || line.front() == ';' || line.front() == '#' || line.front() == '[') continue;
+        const size_t eq = line.find('=');
+        if (eq == std::string_view::npos) continue;
+        const std::string key = ToLowerAscii(TrimAscii(line.substr(0, eq)));
+        const std::string_view val = TrimAscii(line.substr(eq + 1));
+        float f = 0.0f;
+        if (key == "lootoverride") { s.lootOverride = ParseBoolValue(val, s.lootOverride); ++applied; }
+        else if (key == "ammospawn" && ParseFloatValue(val, f)) { s.ammoSpawn = std::clamp(f, 0.0f, 5.0f); ++applied; }
+        else if (key == "weaponspawn" && ParseFloatValue(val, f)) { s.weaponSpawn = std::clamp(f, 0.0f, 5.0f); ++applied; }
+        else if (key == "utilityspawn" && ParseFloatValue(val, f)) { s.utilitySpawn = std::clamp(f, 0.0f, 5.0f); ++applied; }
+        else if (key == "supplyspawn" && ParseFloatValue(val, f)) { s.supplySpawn = std::clamp(f, 0.0f, 5.0f); ++applied; }
+        else if (key == "firearmminammo" && ParseFloatValue(val, f)) { s.firearmMinAmmo = std::clamp(f, 0.0f, 5.0f); ++applied; }
+        else if (key == "firearmmaxammo" && ParseFloatValue(val, f)) { s.firearmMaxAmmo = std::clamp(f, 0.0f, 5.0f); ++applied; }
+        else if (key == "ammoboxammo" && ParseFloatValue(val, f)) { s.ammoBoxAmmo = std::clamp(f, 0.0f, 5.0f); ++applied; }
+        else if (key == "zombieoverride") { s.zombieOverride = ParseBoolValue(val, s.zombieOverride); ++applied; }
+        else if (key == "zombiespawnrate" && ParseFloatValue(val, f)) { s.zombieSpawnRate = std::clamp(f, 0.25f, 16.0f); ++applied; }
+        else if (key == "threattimescale" && ParseFloatValue(val, f)) { s.threatTimeScale = std::clamp(f, 0.25f, 10.0f); ++applied; }
+        else if (key == "maxthreatbonus" && ParseFloatValue(val, f)) { s.maxThreatBonus = std::clamp(f, -2.0f, 10.0f); ++applied; }
+        else if (key == "primechanceadd" && ParseFloatValue(val, f)) { s.primeChanceAdd = std::clamp(f, -1.0f, 5.0f); ++applied; }
+        else if (key == "runnerchanceadd" && ParseFloatValue(val, f)) { s.runnerChanceAdd = std::clamp(f, -1.0f, 5.0f); ++applied; }
+        else if (key == "shamblerdistribution" && ParseFloatValue(val, f)) { s.shamblerDistribution = std::clamp(f, 0.0f, 10.0f); ++applied; }
+        else if (key == "runnerdistribution" && ParseFloatValue(val, f)) { s.runnerDistribution = std::clamp(f, 0.0f, 10.0f); ++applied; }
+        else if (key == "primedistribution" && ParseFloatValue(val, f)) { s.primeDistribution = std::clamp(f, 0.0f, 10.0f); ++applied; }
+        else if (key == "shamblermaxcount" && ParseFloatValue(val, f)) { s.shamblerMaxCount = std::clamp(f, 0.25f, 16.0f); ++applied; }
+        else if (key == "runnermaxcount" && ParseFloatValue(val, f)) { s.runnerMaxCount = std::clamp(f, 0.25f, 16.0f); ++applied; }
+        else if (key == "primemaxcount" && ParseFloatValue(val, f)) { s.primeMaxCount = std::clamp(f, 0.25f, 16.0f); ++applied; }
+        else if (key == "shamblercooldown" && ParseFloatValue(val, f)) { s.shamblerCooldown = std::clamp(f, 0.0f, 5.0f); ++applied; }
+        else if (key == "runnercooldown" && ParseFloatValue(val, f)) { s.runnerCooldown = std::clamp(f, 0.0f, 5.0f); ++applied; }
+        else if (key == "primecooldown" && ParseFloatValue(val, f)) { s.primeCooldown = std::clamp(f, 0.0f, 5.0f); ++applied; }
+        else if (key == "zombiespeed" && ParseFloatValue(val, f)) { s.zombieSpeed = std::clamp(f, 0.25f, 3.0f); ++applied; }
+        else if (key == "logreport") { s.logReport = ParseBoolValue(val, s.logReport); ++applied; }
+    }
+    return applied;
+}
+
+inline std::string FormatConfigIni(const Settings& s) {
+    char buf[2048];
+    std::snprintf(
+        buf, sizeof(buf),
+        "; custom-difficulty configuration file (used when UseConfigFile=1 in mod settings)\n"
+        "; Edit values below and type !diff in chat or toggle settings to reload.\n"
+        "\n"
+        "[Settings]\n"
+        "LootOverride=%d\n"
+        "AmmoSpawn=%.2f\n"
+        "WeaponSpawn=%.2f\n"
+        "UtilitySpawn=%.2f\n"
+        "SupplySpawn=%.2f\n"
+        "FirearmMinAmmo=%.2f\n"
+        "FirearmMaxAmmo=%.2f\n"
+        "AmmoBoxAmmo=%.2f\n"
+        "\n"
+        "ZombieOverride=%d\n"
+        "ZombieSpawnRate=%.2f\n"
+        "ThreatTimeScale=%.2f\n"
+        "MaxThreatBonus=%.2f\n"
+        "PrimeChanceAdd=%.2f\n"
+        "RunnerChanceAdd=%.2f\n"
+        "ShamblerDistribution=%.2f\n"
+        "RunnerDistribution=%.2f\n"
+        "PrimeDistribution=%.2f\n"
+        "ShamblerMaxCount=%.2f\n"
+        "RunnerMaxCount=%.2f\n"
+        "PrimeMaxCount=%.2f\n"
+        "ShamblerCooldown=%.2f\n"
+        "RunnerCooldown=%.2f\n"
+        "PrimeCooldown=%.2f\n"
+        "ZombieSpeed=%.2f\n"
+        "\n"
+        "LogReport=%d\n",
+        s.lootOverride ? 1 : 0, s.ammoSpawn, s.weaponSpawn, s.utilitySpawn, s.supplySpawn, s.firearmMinAmmo,
+        s.firearmMaxAmmo, s.ammoBoxAmmo, s.zombieOverride ? 1 : 0, s.zombieSpawnRate, s.threatTimeScale,
+        s.maxThreatBonus, s.primeChanceAdd, s.runnerChanceAdd, s.shamblerDistribution, s.runnerDistribution,
+        s.primeDistribution, s.shamblerMaxCount, s.runnerMaxCount, s.primeMaxCount, s.shamblerCooldown,
+        s.runnerCooldown, s.primeCooldown, s.zombieSpeed, s.logReport ? 1 : 0);
+    return std::string(buf);
+}
 
 struct AttrMeta {
     const char* name;

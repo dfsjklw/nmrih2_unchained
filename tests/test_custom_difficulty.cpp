@@ -139,6 +139,29 @@ int main() {
     const float afterNightmare = nmTracked.Intercept(0x0b8, 1.5f, false, nmS);
     Expect(Near(afterNightmare, 12.0f), "Nightmare GE (1.0 * 1.5) -> Intercept yields 12.0 without double-multiply");
 
+    // INI config parse + format round-trip
+    Settings iniSrc;
+    iniSrc.lootOverride = false;
+    iniSrc.ammoSpawn = 2.5f;
+    iniSrc.zombieSpawnRate = 8.0f;
+    iniSrc.zombieSpeed = 1.5f;
+    iniSrc.maxThreatBonus = 3.25f;
+    iniSrc.logReport = true;
+    const std::string iniText = FormatConfigIni(iniSrc);
+    Settings iniDst;
+    const int parsedCount = ParseConfigIni(iniText, iniDst);
+    Expect(parsedCount >= 20, "FormatConfigIni -> ParseConfigIni reads all settings");
+    Expect(!iniDst.lootOverride && Near(iniDst.ammoSpawn, 2.5f) && Near(iniDst.zombieSpawnRate, 8.0f) &&
+               Near(iniDst.zombieSpeed, 1.5f) && Near(iniDst.maxThreatBonus, 3.25f) && iniDst.logReport,
+           "INI round-trip preserves values");
+
+    Settings iniEdge;
+    ParseConfigIni("\xEF\xBB\xBF; comment\n[Settings]\nZombieSpawnRate = 999\nAmmoSpawn = -5\nLootOverride = off\n",
+                   iniEdge);
+    Expect(Near(iniEdge.zombieSpawnRate, 16.0f), "INI clamps ZombieSpawnRate to 16");
+    Expect(Near(iniEdge.ammoSpawn, 0.0f), "INI clamps AmmoSpawn to 0");
+    Expect(!iniEdge.lootOverride, "INI parses 'off' as false");
+
     if (g_failures == 0)
         printf("test_custom_difficulty ok\n");
     else
