@@ -747,7 +747,7 @@ static void Tick() {
         }
     if (Hosting())
         key = std::wstring(L"host") + (s.isPublic ? L"1" : L"0") + (s.hosting ? L"1" : L"0") +
-              std::to_wstring(s.difficulty);
+              std::to_wstring(s.difficulty) + L"|" + std::to_wstring(s.minutes);
     else {
         key = std::to_wstring(s.server) + s.serverTitle + L"|" + s.serverAbout + (s.canJoin ? L"j" : L"") +
               (s.needsPassword ? L"p" : L"") + (s.inSession ? L"s" : L"");
