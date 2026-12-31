@@ -489,16 +489,18 @@ int wmain(int argc, wchar_t** argv) {
 
     Unchained_Image = g_fakeBase =
         static_cast<char*>(VirtualAlloc(nullptr, off::SizeOfImage, MEM_RESERVE, PAGE_NOACCESS));
-    for (auto* s : {&off::DamageTick,    &off::PlayerEvents,   &off::ZombieEvents,  &off::GetGravityZ,
-                    &off::DoJump,        &off::CalcVelocity,   &off::GetAirControl, &off::ControlledCharacterMove,
-                    &off::EngineTick,    &off::Jump,           &off::StopJumping,    &off::HintConstruct, &off::SendChat,
-                    &off::DeployClicked, &off::ClearClicked,   &off::WeaponTrace,   &off::MeleeTraceBegin,
-                    &off::ItemEffect,    &off::HealthEffect,   &off::HealthCurrent, &off::HealthBase,
-                    &off::StaminaEffect, &off::StaminaCurrent, &off::StaminaBase})
+    for (auto* s : {&off::DamageTick,    &off::PlayerEvents,    &off::ZombieEvents,  &off::GetGravityZ,
+                    &off::DoJump,        &off::CalcVelocity,    &off::GetAirControl, &off::ControlledCharacterMove,
+                    &off::EngineTick,    &off::LoadMap,         &off::Jump,          &off::StopJumping,
+                    &off::HintConstruct, &off::SendChat,        &off::DeployClicked, &off::ClearClicked,
+                    &off::WeaponTrace,   &off::MeleeTraceBegin, &off::ItemEffect,    &off::HealthEffect,
+                    &off::HealthCurrent, &off::HealthBase,      &off::StaminaEffect, &off::StaminaCurrent,
+                    &off::StaminaBase})
         SlotAt(*s);
     Stub(off::CalcVelocity.expected, (void*)FakeCalc);
     Stub(off::ControlledCharacterMove.expected, (void*)FakeMove);
     Stub(off::EngineTick.expected, (void*)FakeTick);
+    Stub(off::LoadMap.expected, (void*)fake::Nop);
     Stub(off::WorldFromContext, (void*)FakeWorld);
     Stub(off::WeaponTrace.expected, (void*)FakeMove);
     Stub(off::MeleeTraceBegin.expected, (void*)FakeMove);
@@ -550,7 +552,8 @@ int wmain(int argc, wchar_t** argv) {
             for (auto [o, f] : {std::pair{off::VtPreLogin, off::PreLoginA},
                                 {off::VtLogin, off::LoginA},
                                 {off::VtPostLogin, off::PostLoginA},
-                                {off::VtLogout, list.second}})
+                                {off::VtLogout, list.second},
+                                {off::VtLeaveMap, off::LeaveMap}})
                 SlotAt({list.first.first[i], uint32_t(o), f});
     for (uint32_t v : off::GameModesB)
         for (auto [o, f] : {std::pair{off::VtPreLogin, off::PreLoginB},
@@ -584,6 +587,11 @@ int wmain(int argc, wchar_t** argv) {
     Stub(off::DeployClicked.expected, (void*)fake::Clicked);
     static char engine[0x2000];
     At<void*>(engine, off::GameViewport) = engine;
+    static uint8_t game[0x40], local[0x40];
+    static void* players[]{local};
+    At<void*>(engine, off::GameInstance) = game;
+    At<void*>(game, off::LocalPlayers) = players;
+    At<void*>(local, off::PlayerController) = fake::pc;
     *static_cast<void**>(Page(off::GEngine)) = engine;
 
     WNDCLASSW wc{};
@@ -1416,6 +1424,12 @@ int wmain(int argc, wchar_t** argv) {
         g_ui.s.hostPassword = L"pw";
         Check(g_ui.s.viaSteam && !g_ui.s.open, "Steam networking is on and client mods are off by default");
         Check(!g_ui.s.direct, "direct connections are off by default");
+        for (int i = 0; i < 2; ++i) Click(ui::HostTime);
+        Check(g_ui.s.minutes == 60 && TimeLimit() == 60, "time limit");
+        Click(ui::HostTime);
+        Check(!g_ui.s.minutes && !TimeLimit(), "none");
+        for (int i = 0; i < 2; ++i) Click(ui::HostTime);
+        Check(g_ui.s.minutes == 30, "and around");
         Click(ui::HostDirect);
         Check(g_ui.s.direct && Ini(MainIni(), L"LocalServer", L"DirectConnections") == L"1", "and can be allowed");
         Click(ui::HostDirect);
@@ -1585,6 +1599,47 @@ int wmain(int argc, wchar_t** argv) {
         Evict();
         Check(kicks == 3 && chatSent == 0, "who stays after that is ignored and loses the connection");
         At<PostLoginFn>(Page(off::GameModesC[0] + off::VtLogout), 0)(owner, remote);
+        {
+            static uint8_t world[0x900], mode[0x400], match[0x400];
+            static std::wstring travel;
+            static int leaves;
+            void* const was = std::exchange(g_world, world);
+            const std::wstring map = g_host.map;
+            At<void*>(world, off::WorldMode) = mode;
+            At<void*>(world, off::WorldMatch) = match;
+            At<float>(match, off::MatchTimeLeft) = 5;
+            At<uint64_t>(mode, off::ModeState) = At<uint64_t>(Page(off::WaitingPostMatch), 0) = 77;
+            At<uint8_t>(mode, off::ModeBits) = 0xff;
+            Stub(
+                off::ServerTravel, (void*)+[](void*, const FString* url, bool, bool) {
+                    travel = url->data;
+                    return true;
+                });
+            oLeaveMap = [](void*) { ++leaves; };
+            auto leave = [&] {
+                travel.clear();
+                At<void (*)(void*)>(Page(off::GameModesC[0] + off::VtLeaveMap), 0)(mode);
+                return travel.substr(0, travel.find(L'?'));
+            };
+            Check(leave().empty() && leaves == 1, "leaving before the countdown ends is the game's business");
+            At<float>(match, off::MatchTimeLeft) = 0;
+            Check(leave() == map && leaves == 1 && At<uint8_t>(mode, off::ModeBits) == 0xfe,
+                  "the next match starts on the same map");
+            Check(ApiNextMap(nullptr, "/Game/Maps/N/N") && leave() == L"/Game/Maps/N/N" && g_host.next.empty(),
+                  "a map can be picked for it");
+            Check(leave() == L"/Game/Maps/N/N", "and stays");
+            g_host.since = GetTickCount64() - 31 * 60000;
+            const std::wstring other = leave();
+            Check(!other.empty() && other != L"/Game/Maps/N/N", "another one after half an hour");
+            const auto maps = std::exchange(g_ui.maps, {{L"Plant", L"/Game/Maps/PowerPlant/PowerPlant"}});
+            Check(leave() == other, "never one that cannot load");
+            g_ui.maps = maps;
+            WritePrivateProfileStringW(L"LocalServer", L"TimeLimit", L"0", MainIni().c_str());
+            g_host.since = 0;
+            Check(leave() == other, "or never");
+            WritePrivateProfileStringW(L"LocalServer", L"TimeLimit", nullptr, MainIni().c_str());
+            g_world = was;
+        }
         StopHosting();
         Check(!g_host.running && pre(L"") == L"This game is private", "stop");
         DeleteFileW((g_root + L"\\bans.txt").c_str());
@@ -1890,12 +1945,12 @@ int wmain(int argc, wchar_t** argv) {
             void* const wasComp = At<void*>(fake::pc, off::ChatComponent);
             At<void*>(fake::pc, off::ChatComponent) = chatHost;
             At<void*>(owner, off::PawnController) = fake::pc;
-            const uint8_t role = At<uint8_t>(owner, off::LocalRole);
-            At<uint8_t>(owner, off::LocalRole) = 2;
+            const uint8_t role = At<uint8_t>(fake::pc, off::LocalRole);
+            At<uint8_t>(fake::pc, off::LocalRole) = 2;
             Check(SayToServer(L"!where") && !wcscmp(sent, L"!where"), "the console reaches the server's scripts");
-            At<uint8_t>(owner, off::LocalRole) = 3;
+            At<uint8_t>(fake::pc, off::LocalRole) = 3;
             Check(!SayToServer(L"!where"), "but not in our own game");
-            At<uint8_t>(owner, off::LocalRole) = role;
+            At<uint8_t>(fake::pc, off::LocalRole) = role;
             At<void*>(fake::pc, off::ChatComponent) = wasComp;
             oSend = keepSend;
             g_player = wasPlayer;
@@ -1903,6 +1958,7 @@ int wmain(int argc, wchar_t** argv) {
             g_playerTick = wasTick;
         }
         At<uint8_t>(owner, off::LocalRole) = 2;
+        At<LoadMapFn>(Page(off::LoadMap.vtable + off::LoadMap.offset), 0)(nullptr, nullptr, nullptr, nullptr, nullptr);
         stand();
         g_origCalc = 0;
         call();
@@ -2699,6 +2755,11 @@ int wmain(int argc, wchar_t** argv) {
     Check(g_autoHost, "and has not started there");
     g_world = slowWorld;
     Check(ApiWorld() == seat, "in a map, whoever keeps it open stands for the world");
+    static uint8_t host[off::ControllerBits + 1], intro[off::FlowDone + 1];
+    Stub(off::PlayerFlow, (void*)+[](void*) -> void* { return intro; });
+    SeatIsIn(host);
+    Check(host[off::ControllerBits] == off::HasSpawned && intro[off::FlowDone] == 1,
+          "and the match can end without a character for it");
     Pump(600);
     Check(g_autoHost, "a host who plays along is not in before the character is");
     g_dedicated = true;

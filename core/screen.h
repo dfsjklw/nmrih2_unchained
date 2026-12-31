@@ -143,6 +143,7 @@ static void LoadUi() {
     s.map = int(it - g_ui.maps.begin());
     s.hostName = Ini(MainIni(), L"LocalServer", L"ServerName", L"NMRiH2 server");
     s.difficulty = Difficulty();
+    s.minutes = std::max(0, int(TimeLimit()));
     s.open = Ini(MainIni(), L"LocalServer", L"ClientMods", L"0") == L"1";
     s.asList = Ini(MainIni(), L"LocalServer", L"MapList", L"0") == L"1";
     s.viaSteam = Ini(MainIni(), L"LocalServer", L"SteamNetworking", L"1") != L"0";
@@ -524,6 +525,10 @@ static void Click(int id) {
             case ui::HostDifficulty:
                 s.difficulty = (s.difficulty + 1) % int(std::size(ui::kDifficulties));
                 save(L"Difficulty", std::to_wstring(s.difficulty));
+                break;
+            case ui::HostTime:
+                s.minutes = s.minutes >= 60 ? 0 : (s.minutes / 15 + 1) * 15;
+                save(L"TimeLimit", std::to_wstring(s.minutes));
                 break;
             case ui::ModAdd:
                 PickMod();

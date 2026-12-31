@@ -216,7 +216,8 @@ static void Tick() {
     }
     if (w.failed || now < w.next) return;
     void *c, *m;
-    void* const pc = !AtTitle() && ApiPlayer(&c, &m) ? At<void*>(c, off::PawnController) : nullptr;
+    const bool spawned = ApiPlayer(&c, &m);
+    void* const pc = AtTitle() ? nullptr : LocalController();  // the dead vote too
     // the game's own menus show the pointer, so hide ours over them
     if (const bool menu = pc && !chat::g_gridOwner && At<uint8_t>(pc, off::ShowMouseCursor) & 1;
         pc && menu != w.covered) {
@@ -224,7 +225,7 @@ static void Tick() {
         if (menu) native::NoAssignments();
         if (w.widget) Show(w.widget.o, !menu, NoHit);
     }
-    if (pc && !w.cleared) {
+    if (spawned && !w.cleared) {
         w.cleared = true;
         native::NoAssignments();
     }
@@ -232,8 +233,9 @@ static void Tick() {
         if (!pc || (chat::g_said.empty() && !chat::g_panelOwner && chat::g_hud.empty())) return;
         w.parts.clear();
         if (!Build(pc)) {
-            w.failed = true;
-            Log("messages cannot be shown");
+            w.failed = spawned;  // before that, the parts may still be loading
+            w.next = now + 1000;
+            if (w.failed) Log("messages cannot be shown");
             return;
         }
     }

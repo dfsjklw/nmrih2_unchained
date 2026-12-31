@@ -24,6 +24,7 @@ enum Id {
     FieldHostName,
     FieldHostPassword,
     HostDifficulty,
+    HostTime,
     HostList,
     HostGrid,
     ModReset,
@@ -46,8 +47,8 @@ struct State {
     std::wstring serverTitle, serverAbout, status;
     std::vector<std::wstring> serverMods;
     bool canJoin = false, canForget = false, needsPassword = false, inSession = false;
-    int map = 0, maxPlayers = 8, difficulty = 1;
-    bool isPublic = false, hosting = false, open = false;  // open: players keep their client mods
+    int map = 0, maxPlayers = 8, difficulty = 1, minutes = 30;  // minutes: on one map, 0 for ever
+    bool isPublic = false, hosting = false, open = false;       // open: players keep their client mods
     bool asList = false;
     bool viaSteam = true;                                  // else by address only
     bool direct = false;                                   // both sides see each other's address

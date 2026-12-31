@@ -256,7 +256,8 @@ static void FillSide() {
     p.isPublic = p.direct = p.open = p.most = nullptr;
     std::erase_if(p.buttons, [](auto& b) {
         const int i = b.second;
-        return i == ui::JoinIt || i == ui::Forget || i == ui::Leave || i == ui::HostStart || i == ui::HostDifficulty;
+        return i == ui::JoinIt || i == ui::Forget || i == ui::Leave || i == ui::HostStart || i == ui::HostDifficulty ||
+               i == ui::HostTime;
     });
     void* row = New("HorizontalBox");
     auto text = [&](const std::wstring& t) { Put(p.side, Words(t, "CSS_BodyText_C", true), {8, 0, 8, 8}); };
@@ -273,6 +274,10 @@ static void FillSide() {
                    Button(lang::T((L"diff." + std::to_wstring(s.difficulty)).c_str(), ui::kDifficulties[s.difficulty]),
                           ui::HostDifficulty)));
         if (s.isPublic) {
+            Put(p.side, Option(lang::T(L"servers.host.time", L"Time limit"),
+                               Button(s.minutes ? std::to_wstring(s.minutes) + L" MIN"
+                                                : lang::T(L"servers.host.no_limit", L"NONE"),
+                                      ui::HostTime)));
             if (s.viaSteam) {
                 void* o = Option(lang::T(L"servers.host.direct", L"Allow direct connections"),
                                  Checkbox(s.direct, !s.hosting, &p.direct));

@@ -66,8 +66,9 @@ static void AfterMove(void* m, float dt) { models::Frame(m, dt); }
 
 static bool IsHost() {
     void *c, *m;
+    if (g_api->joined()) return false;
     if (g_api->player(&c, &m)) return At<uint8_t>(c, off::LocalRole) == 3 && Listed(1);
-    return g_api->world() && !g_api->joined();  // a server that nobody plays on
+    return g_api->world();  // a server that nobody plays on
 }
 
 static std::vector<std::pair<std::string, std::string>> MapList() {
@@ -88,15 +89,21 @@ static std::vector<std::pair<std::string, std::string>> MapList() {
     return r;
 }
 
-// a name from the list, or a /Game path. next tick, a script must not lose its level while it runs
-static bool Map(const std::string& name) {
+// a name from the list, or a /Game path
+static std::string MapPath(const std::string& name) {
     std::string path = name;
     if (!name.starts_with("/Game/")) {
         path.clear();
         for (auto& [n, p] : MapList())
             if (!_stricmp(n.c_str(), name.c_str())) path = p;
     }
-    if (!path.starts_with("/Game/") || path.find('?') != std::string::npos) return false;
+    return path.find('?') == path.npos ? path : "";
+}
+
+// next tick, a script must not lose its level while it runs
+static bool Map(const std::string& name) {
+    const std::string path = MapPath(name);
+    if (path.empty()) return false;
     g_change = path;
     return true;
 }
@@ -372,6 +379,11 @@ bool Load(const UnchainedApi* api, void* self) {
     };
     g_client.host.tell = [](int, const std::string& s) { g_api->print(g_self, W(s).c_str()); };
     g_engine.host = h;
+    g_engine.builtin = script::kVotes;
+    g_engine.host.nextMap = [](const std::string& n) {
+        const std::string path = MapPath(n);
+        return !path.empty() && g_api->next_map(g_self, path.c_str());
+    };
     g_engine.host.menu = [show = h.menu](const void* owner, int id, const std::string& title,
                                          const std::vector<std::string>& items) {
         show(owner, id, title, items);

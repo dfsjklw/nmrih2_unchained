@@ -97,6 +97,7 @@ struct Host {
     std::function<Value(const std::string& what, int id, const std::string& name, const std::vector<Value>& args)>
         engine;
     bool client = false;  // client scripts run for one player, on their own computer
+    std::function<bool(const std::string&)> nextMap;
 };
 
 inline const char* kPrelude =
@@ -112,6 +113,10 @@ inline const char* kMore =
 
 inline const char* kScreen =
 #include "screen.inl"
+    ;
+
+inline const char* kVotes =
+#include "votes.inl"
     ;
 
 class Plugin {
@@ -503,6 +508,7 @@ private:
                                                        {"GetTime", FNow},
                                                        {"GetMap", FMap},
                                                        {"OpenMap", FChange},
+                                                       {"SetNextMap", FNext},
                                                        {"RunCommand", FCommand},
                                                        {"GetSetting", FGetCvar},
                                                        {"SetSetting", FSetCvar},
@@ -1346,6 +1352,8 @@ private:
 
     static int FChange(lua_State* L) { return Bool(L, Self(L).host.changeMap(Str(L, 1))); }
 
+    static int FNext(lua_State* L) { return Bool(L, Self(L).host.nextMap(Str(L, 1))); }
+
     static int FCommand(lua_State* L) { return Bool(L, Self(L).host.command(Str(L, 1))); }
 
     static int FGetCvar(lua_State* L) {
@@ -1500,7 +1508,7 @@ public:
         const auto began = std::chrono::steady_clock::now();
         if (!builtin.empty()) {
             auto p = std::make_unique<Plugin>(host, std::filesystem::path());
-            if (p->Load("unchained/screen", builtin)) plugins.push_back(std::move(p));
+            if (p->Load(host.client ? "unchained/screen" : "unchained/votes", builtin)) plugins.push_back(std::move(p));
         }
         for (auto& m : mods) {
             std::error_code ec;

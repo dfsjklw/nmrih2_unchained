@@ -247,6 +247,15 @@ static bool ApiPlayer(void** character, void** movement) {
     return *character && *movement;
 }
 
+// of the player here, dead or alive
+static void* LocalController() {
+    void* const engine = At<void*>(Base(), off::GEngine);
+    void* const viewport = engine ? At<void*>(engine, off::GameViewport) : nullptr;
+    void* const game = viewport ? At<void*>(viewport, off::GameInstance) : nullptr;
+    void** const players = game ? At<void**>(game, off::LocalPlayers) : nullptr;
+    return players && *players ? At<void*>(*players, off::PlayerController) : nullptr;
+}
+
 static std::string g_map;
 static bool OpenMap(const std::wstring& map);
 static std::map<std::string, std::string> g_notes;
@@ -438,12 +447,13 @@ static void* ApiWorld() {
 }
 
 static bool ApiResponders(void*, UnchainedResponders);
+static bool ApiNextMap(void*, const char*);
 
-static const UnchainedApi g_api{UNCHAINED_API, ApiLog,       ApiSetting,    ApiHook,    ApiPlayer,    ApiOpenMap,
-                                ApiCurrentMap, ApiPrint,     ApiPanel,      ApiCommand, ApiCvars,     ApiSetCvar,
-                                ApiClients,    ApiTell,      ApiKick,       ApiFolder,  ApiMods,      ApiSay,
-                                ApiJoined,     ApiHud,       ApiGrid,       ApiShare,   ApiShared,    ApiWorld,
-                                ApiAddNative,  ApiHasNative, ApiCallNative, ApiForward, ApiResponders};
+static const UnchainedApi g_api{UNCHAINED_API, ApiLog,       ApiSetting,    ApiHook,    ApiPlayer,     ApiOpenMap,
+                                ApiCurrentMap, ApiPrint,     ApiPanel,      ApiCommand, ApiCvars,      ApiSetCvar,
+                                ApiClients,    ApiTell,      ApiKick,       ApiFolder,  ApiMods,       ApiSay,
+                                ApiJoined,     ApiHud,       ApiGrid,       ApiShare,   ApiShared,     ApiWorld,
+                                ApiAddNative,  ApiHasNative, ApiCallNative, ApiForward, ApiResponders, ApiNextMap};
 
 namespace feature_console {
 bool Load(const UnchainedApi* api, void* self);
@@ -799,11 +809,11 @@ static void NextTick() {
     const std::string url = std::move(g_next);
     g_next.clear();
     g_autoLast = now;
-    for (Mod& m : All()) Send(m, UC_LEVEL);
     OpenLevelNow(url);
 }
 
 static void LevelGone(const std::wstring& map);
+static bool ServerTravel(std::wstring url);
 static void EndSession(const char* why);
 static int MaxPlayers();
 
@@ -828,8 +838,7 @@ static bool OpenMap(const std::wstring& map) {
     LevelGone(map);
     g_player = g_playerMove = g_seat = nullptr;
     g_map = Narrow(map);
-    for (Mod& m : All()) Send(m, UC_LEVEL);
-    return GoTo(name8);
+    return ServerTravel(url) || GoTo(name8);
 }
 
 static void HostLocal() { OpenMap(Ini(MainIni(), L"LocalServer", L"Map", kDefaultMap)); }
@@ -940,10 +949,9 @@ static void hkSend(void* c, const FStringView* text) {
 
 // nobody here knows it, so let the server have a go
 static bool SayToServer(const std::wstring& t) {
-    void *c, *m;
-    if (!oSend || !ApiPlayer(&c, &m) || At<uint8_t>(c, off::LocalRole) == 3) return false;
-    void* pc = At<void*>(c, off::PawnController);
-    void* comp = pc ? At<void*>(pc, off::ChatComponent) : nullptr;
+    void* const pc = LocalController();
+    if (!oSend || !pc || At<uint8_t>(pc, off::LocalRole) == 3) return false;
+    void* comp = At<void*>(pc, off::ChatComponent);
     if (!comp || At<void**>(comp, 0) != reinterpret_cast<void**>(Base() + off::SendChat.vtable)) return false;
     const FStringView v{t.c_str(), int(t.size()) + 1, int(t.size()) + 1};
     oSend(comp, &v);
@@ -1015,7 +1023,6 @@ static void HomeTick() {
     if (!since) {
         since = now;
         g_map.clear();
-        for (Mod& m : All()) Send(m, UC_LEVEL);
     }
     if (dedicated::g_on && g_host.running && !g_autoHost && g_next.empty() && now - since > 5000) {
         since = now;  // nobody is here to start the next match

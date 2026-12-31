@@ -1006,6 +1006,72 @@ On("client_message", f) Log(`off {Off("client_message", f)} {Off("client_message
         Check(clean, "no script errors");
         e.Unload();
     }
+    {
+        fs::remove_all(dir);
+        fs::create_directories(dir);
+        std::string next;
+        const auto was = e.host;
+        e.host.nextMap = [&](const std::string& m) {
+            next = m;
+            return true;
+        };
+        e.builtin = kVotes;
+        who = {{1, "Alice", "1", true, true}, {2, "Bob", "2", false, false}};
+        map = "Farm";
+        added.clear();
+        log.clear();
+        load();
+        Check(!e.Count() && has(added, "callvote"), "every server has votes");
+        auto pick = [&](int n) { e.Picked(owner, menuId, n); };
+        auto wait = [&](double s) {
+            for (const double to = clock + s; clock < to; clock += 0.25) e.Tick();
+        };
+        e.Command(1, "!callvote");
+        Check(title == "Call vote", "a menu of what to vote on");
+        pick(1);
+        Check(title == "Map", "and of the maps");
+        pick(1);
+        Check(title == "Play Pottsville next?", "everybody gets asked");
+        pick(0);
+        said.clear();
+        e.Command(1, "!callvote restart");
+        Check(has(said, "already running"), "one at a time");
+        wait(21);
+        Check(next.empty() && has(said, "Vote failed"), "one of two is not enough");
+        e.Command(1, "!callvote nextmap Broadway");
+        Check(has(said, "one vote a minute"), "nobody can spam them");
+        who.pop_back();
+        wait(60);
+        e.Command(1, "!callvote nextmap broadway");
+        pick(0);
+        wait(21);
+        Check(next == "Broadway" && map == "Farm", "the next map");
+        wait(60);
+        e.Command(1, "!callvote map Broadway");
+        pick(1);
+        wait(21);
+        Check(map == "Farm", "a no");
+        wait(60);
+        e.Command(1, "!callvote map Broadway");
+        pick(0);
+        wait(21);
+        Check(map == "Broadway", "a map right away");
+        wait(60);
+        map = "Farm";
+        said.clear();
+        e.Command(1, "!callvote map Narnia");
+        Check(has(said, "No map is called Narnia"), "only maps there are");
+        e.Command(1, "!callvote restart");
+        pick(0);
+        wait(21);
+        Check(has(said, "Vote passed") &&
+                  std::none_of(log.begin(), log.end(),
+                               [](auto& l) { return l.find("luau:") != l.npos || l.find("votes:") != l.npos; }),
+              "a restart, and no errors");
+        e.Unload();
+        e.builtin.clear();
+        e.host = was;
+    }
     {  // three steps: Q_A, Q_B, Q_C
         for (auto& f : fs::directory_iterator(dir))
             if (f.path().extension() == ".luau") fs::remove(f);

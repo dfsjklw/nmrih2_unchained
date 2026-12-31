@@ -27,7 +27,8 @@ static struct {
     int max = 8;
     bool isPublic = false, running = false, open = false, viaSteam = true, direct = false;
     int round = 0;
-    std::wstring map, title;
+    ULONGLONG since = 0;  // on this map
+    std::wstring map, title, next;
 } g_host;
 
 static std::wstring HostFile(const wchar_t* n) { return g_root + L"\\" + n; }
@@ -375,6 +376,12 @@ static void Seat(void* pc) {
     g_seat = pc;
 }
 
+// a match is lost once nobody is alive or on the way in. the seat never spawns, so the game would wait for it forever
+static void SeatIsIn(void* pc) {
+    At<uint8_t>(pc, off::ControllerBits) |= off::HasSpawned;
+    if (void* const intro = Game<void* (*)(void*)>(off::PlayerFlow)(pc)) At<bool>(intro, off::FlowDone) = true;
+}
+
 template <int N>
 static void hkPostLogin(void* gm, void* pc) {
     int guest = 0;
@@ -392,6 +399,7 @@ static void hkPostLogin(void* gm, void* pc) {
         }
     if (!guest) Seat(pc);
     oPostLogin<N>(gm, pc);
+    if (Dedicated() && pc == g_seat) SeatIsIn(pc);
     guard::g_arriving = -1;
     g_arrivingId = {};
     for (auto& c : g_clients)
@@ -477,10 +485,48 @@ static void hkEngineTick(void* engine, float dt, bool idle) {
     oEngineTick(engine, dt, idle);
 }
 
+using LoadMapFn = bool (*)(void*, void*, void*, void*, void*);
+static LoadMapFn oLoadMap;
+
+static bool hkLoadMap(void* engine, void* context, void* url, void* pending, void* error) {
+    g_player = g_playerMove = g_seat = nullptr;
+    for (Mod& m : All()) Send(m, UC_LEVEL);
+    return oLoadMap(engine, context, url, pending, error);
+}
+
+static std::wstring NextMap();
+static void (*oLeaveMap)(void*);
+
+// the game would send everybody home and close. loading a level gets here too
+static void hkLeaveMap(void* gm) {
+    void* const match = World() ? At<void*>(World(), off::WorldMatch) : nullptr;
+    const bool over = match && At<float>(match, off::MatchTimeLeft) <= 0 &&
+                      At<uint64_t>(gm, off::ModeState) == At<uint64_t>(Base(), off::WaitingPostMatch);
+    static bool busy;
+    if (busy || !over || !g_host.running) {
+        oLeaveMap(gm);
+        return;
+    }
+    busy = true;
+    if (!OpenMap(NextMap())) oLeaveMap(gm);
+    busy = false;
+}
+
+// the players wait behind a loading screen and come along, instead of getting dropped
+static bool ServerTravel(std::wstring url) {
+    void* const w = World();
+    void* const gm = w ? At<void*>(w, off::WorldMode) : nullptr;
+    if (!g_host.running || !gm || AtTitle() || AtIntro() || At<int>(w, off::WorldNextUrl + 8) > 1) return false;
+    At<uint8_t>(gm, off::ModeBits) &= ~off::ModeSeamless;  // crashes the game, on both ends
+    const FString f{url.data(), int(url.size()) + 1, int(url.size()) + 1};
+    return Game<bool (*)(void*, const FString*, bool, bool)>(off::ServerTravel)(w, &f, true, false);
+}
+
 static bool g_canHost;
 
 static void InstallCommunity() {
-    const auto &s = off::ServerChat, &id = off::LocalPlayerId, &login = off::LoginAccount, &tick = off::EngineTick;
+    const auto &s = off::ServerChat, &id = off::LocalPlayerId, &login = off::LoginAccount, &tick = off::EngineTick,
+               &load = off::LoadMap;
     g_canHost = HookModes<0>(off::GameModesA, std::size(off::GameModesA), off::PreLoginA, off::LoginA, off::PostLoginA,
                              off::LogoutA) &&
                 HookModes<2>(off::GameModesC, std::size(off::GameModesC), off::PreLoginA, off::LoginA, off::PostLoginA,
@@ -490,7 +536,12 @@ static void InstallCommunity() {
                 HookSlot(s.vtable, s.offset, s.expected, (void*)hkServerSay, (void**)&oServerSay) &&
                 HookSlot(id.vtable, id.offset, id.expected, (void*)hkLocalPlayerId, (void**)&oLocalPlayerId) &&
                 HookSlot(login.vtable, login.offset, login.expected, (void*)hkLoginAccount, (void**)&oLoginAccount) &&
-                HookSlot(tick.vtable, tick.offset, tick.expected, (void*)hkEngineTick, (void**)&oEngineTick);
+                HookSlot(tick.vtable, tick.offset, tick.expected, (void*)hkEngineTick, (void**)&oEngineTick) &&
+                HookSlot(load.vtable, load.offset, load.expected, (void*)hkLoadMap, (void**)&oLoadMap);
+    for (const uint32_t vt : off::GameModesA)
+        g_canHost = g_canHost && HookSlot(vt, off::VtLeaveMap, off::LeaveMap, (void*)hkLeaveMap, (void**)&oLeaveMap);
+    for (const uint32_t vt : off::GameModesC)
+        g_canHost = g_canHost && HookSlot(vt, off::VtLeaveMap, off::LeaveMap, (void*)hkLeaveMap, (void**)&oLeaveMap);
     if (!g_canHost) Log("hosting for others is unavailable: game code is not as expected");
     g_server.info = [] {
         std::lock_guard l(g_shared);
@@ -601,6 +652,7 @@ static bool StartHosting(std::wstring& why) {
         return false;
     }
     g_host.running = true;
+    g_host.since = GetTickCount64();
     Log("server open on port 7777");
     if (!g_host.viaSteam)
         Log("Steam networking is off: only by address");
@@ -609,12 +661,36 @@ static bool StartHosting(std::wstring& why) {
     return true;
 }
 
-// the game drops everybody, and they come back by themselves (SessionTick)
+static double TimeLimit() { return Num(Ini(MainIni(), L"LocalServer", L"TimeLimit"), 30); }  // minutes
+
+static std::wstring NextMap() {
+    if (!g_host.next.empty()) return std::exchange(g_host.next, {});
+    const double limit = TimeLimit() * 60000;
+    std::vector<std::wstring> others;
+    for (auto& m : g_ui.maps)
+        if (m.second != g_host.map && !m.second.ends_with(L"/PowerPlant"))  // crashes on load, thanks
+            others.push_back(m.second);
+    if (limit <= 0 || double(GetTickCount64() - g_host.since) < limit || others.empty()) return g_host.map;
+    return others[std::random_device{}() % others.size()];
+}
+
+// whoever doesn't make it along comes back by themselves (SessionTick)
 static void LevelGone(const std::wstring& map) {
     ++g_host.round;
-    for (auto& c : g_clients)
-        if (!c.host && c.left != 1) Gone(c);
+    for (auto& c : g_clients) {
+        if (c.host || c.left > 1) continue;
+        if (c.kicked) {
+            Gone(c);
+            continue;
+        }
+        if (!c.left)
+            for (Mod& m : All()) Send(m, UC_LEAVE, c.id);
+        c.left = 1;  // same pass, new controller
+        c.since = GetTickCount64();
+        c.controller = nullptr;
+    }
     std::erase_if(g_clients, [](auto& c) { return c.host; });
+    if (g_host.map != map) g_host.since = GetTickCount64();
     g_host.map = map;
     g_host.title = map.substr(map.rfind(L'/') + 1);
     for (auto& m : g_ui.maps)
@@ -646,6 +722,11 @@ static void ApiClients(void*, void* context, void (*each)(void*, const Unchained
                                     c.admin};
             each(context, &x);
         }
+}
+
+static bool ApiNextMap(void*, const char* path) {
+    if (g_host.running) g_host.next = Wide(path);
+    return g_host.running;
 }
 
 static void ApiTell(void*, int client, const wchar_t* text) { Tell(client, text); }

@@ -101,6 +101,11 @@ constexpr uint32_t GameModesA[] = {0x9063260, 0x9066300, 0x9283000, 0x92960a0}, 
 constexpr uint32_t GameModesB[] = {0x9063db8, 0x9064808, 0x9293f90}, PreLoginB = 0x5da7170, LoginB = 0x5da2620,
                    PostLoginB = 0x5da6900, LogoutB = 0x5da2780;      // AKGameModeBase and children
 constexpr uint32_t GameModesC[] = {0x9065850}, LogoutC = 0x5da29f0;  // a child of AKGameMode with its own way out
+constexpr int VtLeaveMap = 0x850, WorldMode = 0x1a8, WorldNextUrl = 0x820, ModeBits = 0x340, ModeSeamless = 1,
+              ModeState = 0x358, MatchTimeLeft = 0x360 /* of WorldMatch */;
+constexpr uint32_t LeaveMap = 0x3c28f90 /* AGameMode::StartToLeaveMap */, WaitingPostMatch = 0xa873fc8 /* FName */,
+                   ServerTravel = 0x4377460;          // UWorld::ServerTravel(url, absolute, skip notify)
+constexpr Slot LoadMap{0x9044dd0, 0x4d8, 0x44087e0};  // UEngine::LoadMap, of GEngine. The old level is still there
 constexpr int VtReturnToMenu =
     0xb50;  // APlayerController::ClientReturnToMainMenuWithTextReason, the part that runs on the player's side
 constexpr Slot ReturnToMenu{0x9104840, 0xb50, 0x5c23650};  // the same for the player's controller in a match
@@ -120,9 +125,12 @@ constexpr uint32_t QueryRetirement = 0x5e371c0;
 // state belongs to: a shared pointer, and behind it the kind, for which a table says whether it is one.
 constexpr Slot LocalPlayerId{0x8f91850, 0x60, 0x593e4d0}, LoginAccount{0x8f6e6c8, 0x100, 0x5837ed0};
 // The scoreboard: the chosen row, the small menu it opened, whose row it is, and one of that menu's buttons.
-constexpr int BoardRow = 0x558, BoardPopup = 0x560, RowPlayer = 0x380, ActionsBlock = 0x688;
+constexpr int BoardRow = 0x558, BoardPopup = 0x560, RowPlayer = 0x380, ActionsBlock = 0x688,
+              MenuUnstuck = 0x420 /* UKInGameMenuWidgetBase */;
 constexpr int ButtonStyle = 0x380, ButtonSize = 0x36c;  // UCommonButtonBase: Style, MinWidth and MinHeight
 constexpr int StateId = 0x2d8, StateIdKind = 0x2e8, StateBits = 0x2ca, StateSpectator = 2, StateOnlySpectator = 4;
+constexpr int ControllerBits = 0x8c0, HasSpawned = 8, FlowDone = 0xd9;  // AKPlayerController, and its intro
+constexpr uint32_t PlayerFlow = 0x5c149f0;  // the controller's UKGameMode_PlayerFlowComponent
 constexpr uint32_t IdKinds = 0x814d6d0;
 // Every web request of the game gets its address here: the platform request's SetURL(const FString&)
 constexpr Slot SetRequestUrl{0x7f1c440, 0x68, 0x1a0e270};
@@ -175,7 +183,8 @@ constexpr Slot ConsoleCommand{0x9025fe8, 0x2c0, 0x4316bc0};  // UKConsole
 constexpr Slot ConsoleSuggest{0x9025fe8, 0x310, 0x4343750};
 constexpr int ConsoleInput = 0x78, ConsoleSuggestions = 0x108, EngineConsoleClass = 0x140, ViewportConsole = 0x40,
               ConsoleTarget = 0x38, ConsoleState = 0xd8, ConsoleIgnores = 0xb0,
-              PlayerController = 0x30 /* ULocalPlayer */, VtConsoleOutput = 0x2d0, VtStartTyping = 0x2d8,
+              PlayerController = 0x30 /* ULocalPlayer */, GameInstance = 0x80 /* UGameViewportClient */,
+              LocalPlayers = 0x38 /* UGameInstance */, VtConsoleOutput = 0x2d0, VtStartTyping = 0x2d8,
               VtConsoleState = 0x398, VtConsoleChar = 0x360, VtConsoleKey = 0x368, VtRegisterCommand = 0x80,
               VtFindCommand = 0xc8;
 constexpr int LobbyMaps = 0x5d8, MapTitle = 0x60, PreferenceText = 0x398,

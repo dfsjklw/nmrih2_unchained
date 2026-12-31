@@ -25,7 +25,7 @@ struct Bench {
         h.clients = [] { return std::vector<Client>{{1, "Me", "1", true, true}, {2, "You", "2", false, false}}; };
         h.tell = [this](int, const std::string& s) { sent += s.size(); };
         h.kick = [](int, const std::string&) { return true; };
-        h.changeMap = h.command = h.cheat = [](const std::string&) { return true; };
+        h.changeMap = h.nextMap = h.command = h.cheat = [](const std::string&) { return true; };
         h.map = [] { return std::string("Farm"); };
         h.getCvar = [](const std::string&, double* d) {
             *d = 1;

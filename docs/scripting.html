@@ -503,6 +503,7 @@ Step:Fail() -> boolean :: Ends the objective and crosses it out. The map goes on
 GetMap() -> string
 GetMaps() -> list
 OpenMap(name) -> boolean :: Opens a map from GetMaps(). :: s
+SetNextMap(name) -> boolean :: Picks the map that opens when the match is over. Only works on a server, not when you play alone. :: s
 GetMatchState() -> string
 GetMatchTime() -> number
 GetTimeLeft() -> number

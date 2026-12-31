@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 
-constexpr uint32_t UNCHAINED_API = 11;  // only grows
+constexpr uint32_t UNCHAINED_API = 12;  // only grows
 
 enum UnchainedEvent {
     UC_ENABLE = 1,  // the player switched the mod on (also sent once after loading)
@@ -152,6 +152,8 @@ struct UnchainedApi {
     // it. Besides the game's calls there is "unchained-responder": the sheet of the responder in use, for the server
     // the player joins. Such a mod stays on when the player visits a server.
     bool (*responders)(void* self, UnchainedResponders answer);
+    // The map a server opens when the match is over, as in open_map. False if you don't run one.
+    bool (*next_map)(void* self, const char* path);
 };
 
 template <class T>

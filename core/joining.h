@@ -5,6 +5,7 @@ static struct {
     bool on = false, played = false;
     net::Address at;
     net::Info info;
+    void* world = nullptr;  // the info is about
     std::string password;
     uint32_t ticket = 0;
     ULONGLONG since = 0, seen = 0, retry = 0, moved = 0;  // moved: when it last followed to another map
@@ -262,7 +263,6 @@ static void EndSession(const char* why) {
 static bool Travel(const std::string& url) {
     g_player = g_playerMove = nullptr;
     g_map.clear();
-    for (Mod& m : All()) Send(m, UC_LEVEL);
     return GoTo(url);
 }
 
@@ -552,6 +552,7 @@ static void Listen(ULONGLONG now) {
             if (ok && g_session.on && g_session.ticket == visit) {
                 TakeNotes(&i);
                 g_session.info.map = i.map;
+                if (std::exchange(g_session.world, World()) != World()) g_session.info.round = i.round;
             }
         });
     });
@@ -575,7 +576,7 @@ static void SessionTick() {
         g_menuDirty = true;
     }
     if (ApiPlayer(&c, &m)) {
-        if (At<uint8_t>(c, off::LocalRole) == 3) {
+        if (void* const pc = LocalController(); pc && At<uint8_t>(pc, off::LocalRole) == 3) {  // a dead body lies
             EndSession("playing locally");
             return;
         }

@@ -18,6 +18,8 @@ These go in `game\Unchained\unchained.ini`, under `[LocalServer]`. The HOST page
 - `Map`: a path, or a name from `game\Unchained\maps.txt`
 - `Difficulty`: 0 (beginner) to 4 (hell)
 - `MaxPlayers`: 2 to 16, default 8
+- `TimeLimit`: minutes on one map, default 30. After that, the end of the match opens a random other one from
+  `maps.txt`. 0 keeps the map
 - `Password`: only for `--server`. On the HOST page you type it in
 - `SteamNetworking`: 1 by default. With 0, players join by address and you forward port 7777 (TCP and UDP)
 - `DirectConnections`: 0 by default. With 1, Steam connects players without a relay when that's faster.
@@ -36,6 +38,17 @@ Map=Broadway
 Difficulty=1
 MaxPlayers=8
 ```
+
+
+## Matches and votes
+
+When everybody dies or gets out, the next match starts and the players stay connected.
+
+Players can call a vote in the pause menu, or with `!callvote` in the chat. It passes when more than half of all players say yes.
+
+- `!callvote restart` starts the match again
+- `!callvote nextmap Broadway` picks the map after this match
+- `!callvote map Broadway` changes the map right away
 
 
 ## Admins and bans

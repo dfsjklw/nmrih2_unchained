@@ -1,6 +1,5 @@
 # Name = /Game/Path. Updates keep your changes.
 Pottsville = /Game/Maps/Pottsville/Pottsville
-Power Plant = /Game/Maps/PowerPlant/PowerPlant
 Broadway = /Game/Maps/Broadway/NMO_Broadway_WP
 Bunker = /Game/Maps/Bunker/NMO_Bunker_WP
 Camp Blood = /Game/Maps/CampBlood/CampBlood_WP
