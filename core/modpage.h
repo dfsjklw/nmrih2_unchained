@@ -113,9 +113,30 @@ struct Lend {
     }
 };
 
-// with a skill slot free the game jumps to CHARACTER. there's always one free now, so jump back once, unless they
-// clicked something
+// with a skill slot free the game jumps to CHARACTER after a while. there's always one free now, so for a moment it
+// finds no tabs to jump to
 static ULONGLONG g_stayHome;
+static void (*g_selectTab)(void*, void*, void*);
+
+static void hkSelectTab(void* header, void* frame, void* result) {
+    int& count = At<int>(header, off::TabsRegistered + 8);
+    const int had = count;
+    if (GetTickCount64() < g_stayHome) count = 0;
+    g_selectTab(header, frame, result);
+    count = had;
+}
+
+static void StayHome() {
+    g_stayHome = GetTickCount64() + 5000;
+    if (g_selectTab) return;
+    const uint64_t name = N("SelectTabByID"), cls = N("KTabHeaderWidget");
+    void* const f = native::Each([&](void* o, char*) {
+        return native::NameOf(o) == name && native::Outer(o) && native::NameOf(native::Outer(o)) == cls;
+    });
+    if (!f) return;
+    g_selectTab = At<void (*)(void*, void*, void*)>(f, off::FunctionCode);
+    At<void*>(f, off::FunctionCode) = reinterpret_cast<void*>(hkSelectTab);
+}
 
 static void Say(void* o, const char* f, const std::wstring& t) {
     const FTextValue v(t);
@@ -859,7 +880,7 @@ static bool Build(void* (*servers)()) {
 
     Ask(g.header, "SetTabs", list);
     Ask(g.header, "SelectTabByID", N("Home"));
-    g_stayHome = GetTickCount64() + 5000;
+    StayHome();
     // the line under the tabs stopped at three quarters, where the account was
     native::Each([&](void* o, char*) {
         if (native::NameOf(o) != N("Img_HeaderTab_Line") || !native::Inside(o, g.home, 2)) return false;

@@ -763,6 +763,10 @@ static ULONGLONG g_skipAt;
 static int g_skips;
 static bool LoginOver();
 
+namespace native {
+static void PreferMouse();
+}
+
 // the intro gives up at "You must sign in to access online content". carry on to the title screen, which doesn't care.
 // signs nobody in
 static void SkipIntro() {
@@ -774,6 +778,7 @@ static void SkipIntro() {
         return;
     }
     if (!since) since = now;
+    native::PreferMouse();
     if ((g_skipAt && now - g_skipAt < 3000) || g_skips >= 5 || !(LoginOver() || now - since > 25000)) return;
     ++g_skips;
     g_skipAt = now;

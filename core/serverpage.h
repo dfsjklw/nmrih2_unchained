@@ -836,11 +836,6 @@ static void Tick() {
     }
     g_polled = now + 60;
     const uint64_t active = At<uint64_t>(g.header, off::TabsActive);
-    if (now < g_stayHome && active != N("Home")) {
-        g_stayHome = 0;
-        Ask(g.header, "SelectTabByID", N("Home"));
-        return;
-    }
     if (active != N("UnchainedServers") && active != N("UnchainedMods")) servers::Left();
     if (active != N("UnchainedMods")) g.sure = false;
     if (active == N("UnchainedServers")) {

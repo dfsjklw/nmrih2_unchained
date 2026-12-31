@@ -65,6 +65,19 @@ static void Do(void* o, const char* function, void* params) {
         Slot<void (*)(void*, void*, void*)>(o, off::VtProcessEvent)(o, f, params);
 }
 
+// the game starts out thinking there's a controller, and then parks the cursor in the corner while a menu loads.
+// pressing a button on a real one switches back
+static void PreferMouse() {
+    static bool done;
+    if (done) return;
+    const uint64_t cls = N("CommonInputSubsystem");
+    uint8_t mouse[8]{};
+    if (void* input = Each([&](void* o, char*) { return Made(o, cls); })) {
+        done = true;
+        Do(input, "SetCurrentInputType", mouse);
+    }
+}
+
 // some maps keep their sky and sun in layers only players load. a host is a server too and would skip them, so their
 // marks are off while the map opens
 static std::vector<void*> g_layers;

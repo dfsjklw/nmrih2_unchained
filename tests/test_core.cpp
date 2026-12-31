@@ -24,7 +24,8 @@ static void Pump(int ms) {
 }
 
 static std::string g_url;
-static void* g_world = &g_url;
+static char g_emptyWorld[0x900];
+static void* g_world = g_emptyWorld;
 
 static void* FakeWorld(void*, void*, int) { return g_world; }
 
@@ -1895,6 +1896,22 @@ int wmain(int argc, wchar_t** argv) {
                     Check(hidden(weekly) && !hidden(news) && hidden(table) && !hidden(skill) &&
                               menu::calls["SetVisibility"] == int(native::g_menu.gone.size()) + 1,
                           "no weekly assignments, on the social screen either");
+                }
+                {
+                    static int found;
+                    static char header[0x500];
+                    const auto was = std::exchange(page::g_selectTab, [](void* h, void*, void*) {
+                        found = At<int>(h, off::TabsRegistered + 8);
+                    });
+                    const auto until = std::exchange(page::g_stayHome, GetTickCount64() + 60000);
+                    At<int>(header, off::TabsRegistered + 8) = 5;
+                    page::hkSelectTab(header, nullptr, nullptr);
+                    Check(!found && At<int>(header, off::TabsRegistered + 8) == 5, "the game stays on HOME at first");
+                    page::g_stayHome = 0;
+                    page::hkSelectTab(header, nullptr, nullptr);
+                    Check(found == 5, "and may change tabs later");
+                    page::g_stayHome = until;
+                    page::g_selectTab = was;
                 }
                 {
                     const auto had = g_ui.known;
