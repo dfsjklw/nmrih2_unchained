@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <string>
 #include <vector>
 
@@ -11,10 +12,20 @@ enum Id {
     Refresh,
     Add,
     JoinIt,
-    Forget,
+    Pin,
     Leave,
     FieldAddress,
+    FieldSearch,
     FieldPassword,
+    FilterPing,
+    FilterFull,
+    FilterEmpty,
+    FilterLocked,
+    SortName,
+    SortAddress,
+    SortMap,
+    SortPlayers,
+    SortPing,
     HostStart,
     HostPublic,
     HostOpen,
@@ -41,12 +52,19 @@ enum Id {
 
 constexpr const wchar_t* kDifficulties[] = {L"BEGINNER", L"NORMAL", L"HARD", L"NIGHTMARE", L"HELL"};
 
+constexpr std::array<float, 4> kColumns{180, 170, 116, 64};  // address, map, players, ping. the name gets the rest
+constexpr float kNarrow = 40, kAllColumns = 1000;
+
 struct State {
     int tab = TabServers;
     int server = -1;
+    int sort = SortPing, maxPing = 0;  // 0: any
+    bool down = false, notFull = false, hasPlayers = false, noPassword = false;
+    std::array<float, 4> columns = kColumns;
+    std::wstring search;
     std::wstring serverTitle, serverAbout, status;
     std::vector<std::wstring> serverMods;
-    bool canJoin = false, canForget = false, needsPassword = false, inSession = false;
+    bool canJoin = false, needsPassword = false, inSession = false;
     int map = 0, maxPlayers = 8, difficulty = 1, minutes = 30;  // minutes: on one map, 0 for ever
     bool isPublic = false, hosting = false, open = false;       // open: players keep their client mods
     bool asList = false;
@@ -61,6 +79,7 @@ struct State {
 
 inline std::wstring* Text(State& s, int id) {
     return id == FieldAddress        ? &s.address
+           : id == FieldSearch       ? &s.search
            : id == FieldPassword     ? &s.password
            : id == FieldHostName     ? &s.hostName
            : id == FieldHostPassword ? &s.hostPassword

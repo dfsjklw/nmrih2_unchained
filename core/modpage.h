@@ -427,8 +427,8 @@ namespace drag {
 constexpr float kRow = 80;  // a line and the gap below it, on a page 1080 high
 
 static struct {
-    bool down = false, up = false, moved = false, looked = false;
-    int x = 0, from = 0, at = 0, row = -1, to = -1;
+    bool down = false, up = false, right = false, moved = false, looked = false;
+    int x = 0, across = 0, from = 0, at = 0, row = -1, to = -1;
     float scroll = 0;
 } g_now;
 
@@ -436,12 +436,13 @@ static ULONGLONG g_quiet;  // letting go of a row isn't a click on it
 
 static void Mouse(UINT msg, WPARAM keys, LPARAM where) {
     const int y = short(HIWORD(where));
-    if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK) {
+    if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK || msg == WM_RBUTTONDOWN) {
         g_now = {};
-        g_now.down = true;
-        g_now.x = short(LOWORD(where));
+        (msg == WM_RBUTTONDOWN ? g_now.right : g_now.down) = true;
+        g_now.x = g_now.across = short(LOWORD(where));
         g_now.from = g_now.at = y;
     } else if (g_now.down) {
+        g_now.across = short(LOWORD(where));
         g_now.at = y;
         if (msg == WM_LBUTTONUP || !(keys & MK_LBUTTON)) {
             g_now.down = false;
@@ -462,7 +463,8 @@ static void Shift(void* line, double y) {
     Ask(line, "SetRenderTranslation", v);
 }
 
-static bool Over(void* w, int x, int y) {
+// left, top, right, bottom on the screen
+static std::array<double, 4> Box(void* w) {
     struct Shape {
         uint8_t b[56];
     };
@@ -471,13 +473,18 @@ static bool Over(void* w, int x, int y) {
         double x, y;
     };
 
-    if (!w) return false;
     void* lib = Part("Default__SlateBlueprintLibrary");
     const auto shape = Ask(w, "GetCachedGeometry").get<Shape>(0);
     const auto size = Ask(lib, "GetLocalSize", shape).get<Point>(56);
     const auto at = [&](Point p) { return Ask(lib, "LocalToViewport", g.home, shape, p).get<Point>(80); };
     const Point a = at({0, 0}), b = at(size);
-    return x >= a.x && x < b.x && y >= a.y && y < b.y;
+    return {a.x, a.y, b.x, b.y};
+}
+
+static bool Over(void* w, int x, int y) {
+    if (!w) return false;
+    const auto b = Box(w);
+    return x >= b[0] && x < b[2] && y >= b[1] && y < b[3];
 }
 
 // the new place when dropped, else -1

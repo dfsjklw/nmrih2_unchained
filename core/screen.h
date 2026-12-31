@@ -4,11 +4,33 @@ static std::wstring ShowAddress(const net::Address& a) {
     return p2p::Id(a.host) ? L"Steam" : Wide(a.host) + (a.port == 7777 ? L"" : L":" + std::to_wstring(a.port));
 }
 
+static std::wstring TitleOf(const Known& k) {
+    return k.ok ? Wide(k.info.name) : k.name.empty() ? ShowAddress(k.a) : Wide(k.name);
+}
+
 static void SaveServers() {
     std::ofstream f(HostFile(L"servers.txt"));
     f << "# Your servers, one address per line\n";
-    for (auto& k : g_ui.known)
-        if (k.saved) f << k.a.host << ":" << k.a.port << "\n";
+    for (auto& k : g_ui.known) {
+        if (!k.saved) continue;
+        std::string name = k.ok ? k.info.name : k.name;
+        std::replace_if(name.begin(), name.end(), [](unsigned char c) { return c < 32; }, ' ');
+        f << k.a.host << ":" << k.a.port << "\t" << name << "\n";
+    }
+}
+
+static void LoadServers() {
+    std::ifstream f(HostFile(L"servers.txt"));
+    std::string l;
+    while (std::getline(f, l) && g_ui.known.size() < 200) {
+        if (l.empty() || l[0] == '#') continue;
+        while (!l.empty() && l.back() == '\r') l.pop_back();
+        const size_t tab = l.find('\t');
+        if (auto a = net::ParseAddress(l.substr(0, tab))) {
+            g_ui.known.push_back({*a, true});
+            if (tab != l.npos) g_ui.known.back().name = l.substr(tab + 1);
+        }
+    }
 }
 
 static void AskServer(net::Address a) {
@@ -36,7 +58,7 @@ static void AskServer(net::Address a) {
     });
 }
 
-// saved ones stay and we ask them directly, as they may run unlisted
+// pinned ones stay and we ask them directly, as they may run unlisted
 static void Listed(const std::vector<p2p::Found>& found) {
     auto& s = g_ui.s;
     auto& v = g_ui.known;
@@ -112,13 +134,8 @@ static void RefreshServers() {
 }
 
 static void LoadUi() {
-    std::ifstream f(HostFile(L"servers.txt"));
+    LoadServers();
     std::string l;
-    while (std::getline(f, l) && g_ui.known.size() < 200)
-        if (!l.empty() && l[0] != '#') {
-            while (!l.empty() && l.back() == '\r') l.pop_back();
-            if (auto a = net::ParseAddress(l)) g_ui.known.push_back({*a, true});
-        }
     std::ifstream m(g_root + L"\\maps.txt");
     while (std::getline(m, l)) {
         const size_t e = l.find('=');
@@ -149,20 +166,30 @@ static void LoadUi() {
     s.viaSteam = Ini(MainIni(), L"LocalServer", L"SteamNetworking", L"1") != L"0";
     s.direct = Ini(MainIni(), L"LocalServer", L"DirectConnections", L"0") == L"1";
     s.maxPlayers = std::clamp(int(Num(Ini(MainIni(), L"LocalServer", L"MaxPlayers"), 8)), 2, 16);
+    auto look = [](const wchar_t* k) { return Ini(MainIni(), L"Browser", k); };
+    s.sort = std::clamp(int(Num(look(L"Sort"), ui::SortPing - ui::SortName)), 0, 4) + ui::SortName;
+    s.down = look(L"Descending") == L"1";
+    s.maxPing = std::max(0, int(Num(look(L"MaxPing"), 0)));
+    s.notFull = look(L"NotFull") == L"1";
+    s.hasPlayers = look(L"HasPlayers") == L"1";
+    s.noPassword = look(L"NoPassword") == L"1";
+    std::array<float, 4> c{};
+    swscanf_s(look(L"Columns").c_str(), L"%f %f %f %f", &c[0], &c[1], &c[2], &c[3]);
+    if (*std::min_element(c.begin(), c.end()) >= ui::kNarrow && c[0] + c[1] + c[2] + c[3] <= ui::kAllColumns)
+        s.columns = c;
 }
 
 static void UpdateState() {
     auto& s = g_ui.s;
     g_menuDirty = false;
     if (s.server >= int(g_ui.known.size())) s.server = int(g_ui.known.size()) - 1;
-    s.canJoin = s.canForget = s.needsPassword = false;
+    s.canJoin = s.needsPassword = false;
     s.serverMods.clear();
     s.inSession = g_session.on;
     s.hosting = g_host.running;
     if (s.server >= 0) {
         auto& k = g_ui.known[size_t(s.server)];
-        s.canForget = k.saved;
-        s.serverTitle = k.ok ? Wide(k.info.name) : ShowAddress(k.a);
+        s.serverTitle = TitleOf(k);
         s.serverAbout = k.ok ? Wide(k.info.about) : k.busy ? L"" : lang::Error(Wide(k.error));
         if (k.ok) {
             s.canJoin = !g_session.on && !k.part;
@@ -443,8 +470,8 @@ static bool OpenServer(std::wstring& why) {
 
 static void Click(int id) {
     auto& s = g_ui.s;
-    auto save = [](const wchar_t* k, const std::wstring& v) {
-        WritePrivateProfileStringW(L"LocalServer", k, v.c_str(), MainIni().c_str());
+    auto save = [](const wchar_t* k, const std::wstring& v, const wchar_t* section = L"LocalServer") {
+        WritePrivateProfileStringW(section, k, v.c_str(), MainIni().c_str());
         g_mainStamp = Stamp(MainIni());
     };
     Mod* mod = s.mod >= 0 && s.mod < int(g_mods.size()) ? &*std::next(g_mods.begin(), s.mod) : nullptr;
@@ -501,12 +528,43 @@ static void Click(int id) {
                 } else
                     s.status = lang::T(L"servers.status.invalid_address", L"Invalid address");
                 break;
-            case ui::Forget:
+            case ui::Pin:
                 if (s.server >= 0 && s.server < int(g_ui.known.size())) {
-                    g_ui.known.erase(g_ui.known.begin() + s.server);
-                    s.server = -1;
+                    auto& k = g_ui.known[size_t(s.server)];
+                    k.saved = !k.saved;
+                    if (k.ok) k.name = k.info.name;
                     SaveServers();
                 }
+                break;
+            case ui::FilterPing:
+                s.maxPing = s.maxPing == 0    ? 50
+                            : s.maxPing < 100 ? 100
+                            : s.maxPing < 150 ? 150
+                            : s.maxPing < 250 ? 250
+                                              : 0;
+                save(L"MaxPing", std::to_wstring(s.maxPing), L"Browser");
+                break;
+            case ui::FilterFull:
+                s.notFull = !s.notFull;
+                save(L"NotFull", s.notFull ? L"1" : L"0", L"Browser");
+                break;
+            case ui::FilterEmpty:
+                s.hasPlayers = !s.hasPlayers;
+                save(L"HasPlayers", s.hasPlayers ? L"1" : L"0", L"Browser");
+                break;
+            case ui::FilterLocked:
+                s.noPassword = !s.noPassword;
+                save(L"NoPassword", s.noPassword ? L"1" : L"0", L"Browser");
+                break;
+            case ui::SortName:
+            case ui::SortAddress:
+            case ui::SortMap:
+            case ui::SortPlayers:
+            case ui::SortPing:
+                s.down = id == s.sort ? !s.down : id == ui::SortPlayers;
+                s.sort = id;
+                save(L"Sort", std::to_wstring(id - ui::SortName), L"Browser");
+                save(L"Descending", s.down ? L"1" : L"0", L"Browser");
                 break;
             case ui::JoinIt:
                 JoinChosen(false);

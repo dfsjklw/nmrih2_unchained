@@ -607,7 +607,7 @@ struct Known {
     net::Address a;
     bool saved = false, busy = false, ok = false, part = false, direct = false;
     net::Info info;
-    std::string error;
+    std::string error, name;  // name: what it was called last time, for when it's off
 };
 
 static struct {

@@ -1,8 +1,10 @@
 #pragma once
 
-namespace page::servers {
-enum { ByName = -10, ByAddress, ByMap, ByPlayers, ByPing };
+namespace page::panel {
+static void* Picture(const std::wstring& path);
+}
 
+namespace page::servers {
 struct Late {
     void* w;
     const char* set;
@@ -24,18 +26,19 @@ static struct {
     void *root = nullptr, *head = nullptr, *list = nullptr, *title = nullptr, *side = nullptr, *address = nullptr,
          *add = nullptr, *refresh = nullptr, *host = nullptr, *back = nullptr, *status = nullptr, *isPublic = nullptr,
          *direct = nullptr, *open = nullptr, *most = nullptr, *veil = nullptr, *window = nullptr, *bar = nullptr,
-         *progress = nullptr, *over = nullptr, *views = nullptr;
+         *progress = nullptr, *over = nullptr, *views = nullptr, *filters = nullptr, *maxPing = nullptr,
+         *notFull = nullptr, *hasPlayers = nullptr, *noPassword = nullptr, *menu = nullptr, *menuSlot = nullptr;
     bool fresh = false, active = false, mods = false, asked = false;
     double shown = 0;
     std::vector<Field> fixed, fields;
     std::map<void*, int> buttons;
     std::map<void*, Tile> cards;
+    std::map<int, void*> arrows, titles;
+    std::array<void*, 4> heads{}, grips{};
+    std::array<std::vector<void*>, 4> cells;  // everything as wide as its column
     std::wstring listKey, sideKey, statusText, askKey, progressText;
     std::vector<Late> late;
 } p;
-
-static int g_sort = ByPing;
-static bool g_down;
 
 static bool Hosting() { return g_ui.s.tab == ui::TabHost; }
 
@@ -55,7 +58,7 @@ static void Sync(Field& f) {
     }
 }
 
-static void* Input(int id, const wchar_t* hint, std::vector<Field>& to) {
+static void* Input(int id, const wchar_t* hint, std::vector<Field>& to, float height = 48) {
     void *all = New("Overlay"), *edit = New("EditableText");
     Put(all, Tint(1, 1, 1, 0.07f));
     {
@@ -70,7 +73,7 @@ static void* Input(int id, const wchar_t* hint, std::vector<Field>& to) {
     Say(edit, "SetText", t);
     Put(all, edit, {14, 0, 14, 0}, Fill, Middle);
     to.push_back({edit, id, t});
-    return Sized(all, 0, 48);
+    return Sized(all, 0, height);
 }
 
 static void* Button(const std::wstring& t, int id) {
@@ -113,34 +116,46 @@ static void* Cell(void* w, float width) {
     return s;
 }
 
-constexpr float kAddress = 230, kMap = 260, kPlayers = 130, kPing = 100;
-
-static void* Table(void* name, void* address, void* map, void* players, void* ping) {
+static void* Table(void* name, const std::array<void*, 4>& rest) {
     void* b = New("HorizontalBox");
-    Put(b, Cell(name, 0), {0, 0, 4, 0}, Fill, VFill, 1);
-    Put(b, Cell(address, kAddress), {0, 0, 4, 0});
-    Put(b, Cell(map, kMap), {0, 0, 4, 0});
-    Put(b, Cell(players, kPlayers), {0, 0, 4, 0});
-    Put(b, Cell(ping, kPing));
+    Put(b, Cell(name, 0), {}, Fill, VFill, 1);
+    for (size_t i = 0; i < rest.size(); ++i) {
+        void* c = Cell(rest[i], g_ui.s.columns[i]);
+        p.cells[i].push_back(c);
+        Put(b, c, {10, 0, 0, 0});
+    }
     return b;
+}
+
+static bool Fits(const Known& k) {
+    const auto& s = g_ui.s;
+    const auto& i = k.info;
+    if (s.maxPing && (!k.ok || i.ping < 0 || i.ping > s.maxPing)) return false;
+    if (s.hasPlayers && (!k.ok || !i.players)) return false;
+    if (k.ok && ((s.notFull && i.max > 0 && i.players >= i.max) || (s.noPassword && i.password))) return false;
+    return s.search.empty() || StrStrIW(TitleOf(k).c_str(), s.search.c_str()) ||
+           StrStrIW(Wide(i.map).c_str(), s.search.c_str()) || StrStrIW(ShowAddress(k.a).c_str(), s.search.c_str());
 }
 
 static std::vector<int> Order() {
     std::vector<int> v;
-    for (size_t i = 0; i < g_ui.known.size(); ++i) v.push_back(int(i));
+    for (size_t i = 0; i < g_ui.known.size(); ++i)
+        if (Fits(g_ui.known[i])) v.push_back(int(i));
     std::stable_sort(v.begin(), v.end(), [](int a, int b) {
         const auto &x = g_ui.known[size_t(a)], &y = g_ui.known[size_t(b)];
+        if (x.saved != y.saved) return x.saved;
         if (x.ok != y.ok) return x.ok;
         if (!x.ok) return false;
         const auto &i = x.info, &j = y.info;
-        const int c = g_sort == ByAddress
+        const int by = g_ui.s.sort;
+        const int c = by == ui::SortAddress
                           ? x.a.host != y.a.host ? _stricmp(x.a.host.c_str(), y.a.host.c_str()) : x.a.port - y.a.port
-                      : g_sort == ByName ? _stricmp(i.name.c_str(), j.name.c_str())
-                      : g_sort == ByMap  ? _stricmp(i.map.c_str(), j.map.c_str())
-                      : g_sort == ByPlayers
+                      : by == ui::SortName ? _stricmp(i.name.c_str(), j.name.c_str())
+                      : by == ui::SortMap  ? _stricmp(i.map.c_str(), j.map.c_str())
+                      : by == ui::SortPlayers
                           ? i.players - j.players
                           : int(std::min(unsigned(i.ping), 99999u)) - int(std::min(unsigned(j.ping), 99999u));
-        return g_down ? c > 0 : c < 0;
+        return g_ui.s.down ? c > 0 : c < 0;
     });
     return v;
 }
@@ -148,6 +163,7 @@ static std::vector<int> Order() {
 static bool Cards() { return Part("W_Button_MapSelection_C"); }
 
 constexpr float kEdge = 10;  // so fat cards dont get their heads cut off
+
 static int Columns() { return std::max(1, int((Room() + kFrom + kRight - 80 - 680 - 12 - kEdge * 2) / 278)); }
 
 static void Choose(void* w, bool on) {
@@ -196,6 +212,7 @@ static void Lift() {
 static void FillList() {
     Ask(p.list, "ClearChildren");
     p.cards.clear();
+    for (auto& c : p.cells) c.clear();
     std::erase_if(p.buttons, [](auto& b) { return b.second >= ui::Server; });
     const auto& s = g_ui.s;
     if (Hosting() && !s.asList && Cards()) {
@@ -214,15 +231,18 @@ static void FillList() {
                 {0, 0, 12, 4});
         return;
     }
-    for (int i : Order()) {
+    const auto order = Order();
+    bool above = false;
+    for (int i : order) {
         const auto& k = g_ui.known[size_t(i)];
+        if (std::exchange(above, k.saved) && !k.saved) Put(p.list, Sized(Tint(1, 1, 1, 0.25f), 0, 2), {4, 6, 16, 10});
         void* name = New("HorizontalBox");
         if (k.ok && k.info.password) {
             void* lock = New("Image");
             if (void* t = Part("T_UI_Lock_Icon")) Ask(lock, "SetBrushFromTexture", t, false);
             Put(name, Sized(lock, 22, 22), {0, 0, 10, 0}, Left, Middle);
         }
-        Put(name, Words(k.ok ? Wide(k.info.name) : ShowAddress(k.a), "CSS_Inventory_Title_C"), {}, Left, Middle, 1);
+        Put(name, Words(TitleOf(k), "CSS_Inventory_Title_C"), {}, Left, Middle, 1);
         auto plain = [](const std::wstring& t) { return Words(t, "CSS_BodyText_C"); };
         const int ms = k.info.ping;
         const bool full = k.ok && k.info.max > 0 && k.info.players >= k.info.max;
@@ -230,14 +250,12 @@ static void FillList() {
         void* ping = plain(k.ok ? ms < 0 ? L"-" : std::to_wstring(ms) : k.busy ? L"..." : L"-");
         if (full) g.tints.push_back({players, kAlarm});
         if (k.ok && ms >= 0) g.tints.push_back({ping, ms < 80 ? kScript : ms < 160 ? kCore : kAlarm});
-        void* row = Plate(Table(name, plain(k.ok ? ShowAddress(k.a) : L""), plain(k.ok ? Wide(k.info.map) : L""),
-                                players, ping),
-                          ui::Server + i, s.server == i, 44);
+        void* row =
+            Table(name, {plain(k.ok ? ShowAddress(k.a) : L""), plain(k.ok ? Wide(k.info.map) : L""), players, ping});
         if (!k.ok || full) Ask(row, "SetRenderOpacity", 0.5f);
-        Put(p.list, row, {0, 0, 12, 4});
+        Put(p.list, Plate(row, ui::Server + i, s.server == i, 44), {0, 0, 12, 4});
     }
-    if (g_ui.known.empty())
-        Put(p.list, Words(lang::T(L"servers.none", L"No servers"), "CSS_BodyText_C"), {12, 12, 0, 0});
+    if (order.empty()) Put(p.list, Words(lang::T(L"servers.none", L"No servers"), "CSS_BodyText_C"), {12, 12, 0, 0});
 }
 
 static bool Asking() { return !g_ui.s.dialogTitle.empty(); }
@@ -256,14 +274,12 @@ static void FillSide() {
     p.isPublic = p.direct = p.open = p.most = nullptr;
     std::erase_if(p.buttons, [](auto& b) {
         const int i = b.second;
-        return i == ui::JoinIt || i == ui::Forget || i == ui::Leave || i == ui::HostStart || i == ui::HostDifficulty ||
-               i == ui::HostTime;
+        return i == ui::JoinIt || i == ui::Leave || i == ui::HostStart || i == ui::HostDifficulty || i == ui::HostTime;
     });
-    void* row = New("HorizontalBox");
     auto text = [&](const std::wstring& t) { Put(p.side, Words(t, "CSS_BodyText_C", true), {8, 0, 8, 8}); };
     auto push = [&](const wchar_t* t, int id) {
         void* b = Button(t, id);
-        Put(row, b, {8, 8, 8, 8});
+        Put(p.side, Sized(b, 0, 103), {-4, 8, 8, 8});  // as tall as the two lines on the left
         return b;
     };
     if (Hosting()) {
@@ -338,17 +354,15 @@ static void FillSide() {
         }
         if (s.needsPassword && !s.inSession)
             Put(p.side, Input(ui::FieldPassword, lang::T(L"servers.hint.password", L"Password"), p.fields),
-                {8, 8, 8, 8});
+                {0, 8, 12, 8});
         if (s.inSession)
             push(lang::T(L"servers.btn.leave", L"LEAVE"), ui::Leave);
         else
             Enable(push(lang::T(L"servers.btn.join", L"JOIN"), ui::JoinIt), s.canJoin);
-        if (s.canForget) push(lang::T(L"servers.btn.forget", L"FORGET"), ui::Forget);
     } else {
         Say(p.title, "SetDividerText", L" ");
         if (s.inSession) push(lang::T(L"servers.btn.leave", L"LEAVE"), ui::Leave);
     }
-    Put(p.side, row, {}, Center);
 }
 
 static void Titled(void* w, const char* set, const std::wstring& t) {
@@ -451,18 +465,34 @@ static void* Build() {
     void *left = New("VerticalBox"), *right = New("VerticalBox"), *below = New("HorizontalBox");
     Place(p.root, left, 80, 48, 680, 90, 0, 0, 1, 1);
     Place(p.root, right, -80, 48, 540, 90, 1, 0, 1, 1, 1);
+    const auto& s = g_ui.s;
     p.head = New("HorizontalBox");
-    auto head = [&](const wchar_t* t, int id, float width) {
-        void* c = Plate(Words(t, "CSS_BodyText_C"), id, g_sort == id, 38);
-        Put(p.head, width > 0 ? Sized(c, width, 0) : c, {0, 0, id == ByPing ? 0.f : 4.f, 0}, Fill, VFill,
-            width > 0 ? 0.f : 1.f);
+    auto head = [&](const wchar_t* t, int id) {
+        void* title = New("HorizontalBox");
+        Put(title, Words(t, "CSS_BodyText_C"), {}, Left, Middle);
+        void* arrow = Tint(1, 1, 1, 1);
+        Ask(arrow, "SetBrushFromTexture",
+            panel::Picture(L"/Game/Environments/Materials/Legacy/UI/Icon_Triangle_128_01"), false);
+        Put(title, p.arrows[id] = Sized(arrow, 14, 14), {6, 0, 0, 0}, Left, Middle);
+        void* c = Plate(Cell(title, 0), id, s.sort == id, 38);
+        p.titles[id] = title;
+        if (id == ui::SortName) return void(Put(p.head, c, {}, Fill, VFill, 1));
+        const size_t i = size_t(id - ui::SortAddress);
+        void *all = New("Overlay"), *grip = Tint(1, 1, 1, 0), *line = Tint(1, 1, 1, 0.15f);
+        Put(all, c);
+        Put(all, p.grips[i] = Sized(grip, 12, 0), {}, Left);
+        Put(all, Sized(line, 2, 0), {0, 10, 0, 10}, Left);
+        Show(grip, true);
+        Show(line, true, NoHit);
+        Ask(grip, "SetCursor", uint8_t(3));  // <->
+        Put(p.head, p.heads[i] = Sized(all, s.columns[i] + (id == ui::SortPing ? 24 : 0), 0), {10, 0, 0, 0});
     };
-    head(lang::T(L"servers.col.server", L"SERVER"), ByName, 0);
-    head(lang::T(L"servers.col.address", L"ADDRESS"), ByAddress, kAddress);
-    head(lang::T(L"servers.col.map", L"MAP"), ByMap, kMap);
-    head(lang::T(L"servers.col.players", L"PLAYERS"), ByPlayers, kPlayers);
-    head(lang::T(L"servers.col.ping", L"PING"), ByPing, kPing + 24);
-    Put(left, p.head, {0, 0, 12, 8});
+    head(lang::T(L"servers.col.server", L"SERVER"), ui::SortName);
+    head(lang::T(L"servers.col.address", L"ADDRESS"), ui::SortAddress);
+    head(lang::T(L"servers.col.map", L"MAP"), ui::SortMap);
+    head(lang::T(L"servers.col.players", L"PLAYERS"), ui::SortPlayers);
+    head(lang::T(L"servers.col.ping", L"PING"), ui::SortPing);
+    Put(left, p.head, {0, 0, 12, 4});
     p.views = New("HorizontalBox");
     for (auto& [t, id] : {std::pair{lang::T(L"servers.view.grid", L"Grid"), ui::HostGrid},
                           std::pair{lang::T(L"servers.view.list", L"List"), ui::HostList}}) {
@@ -474,6 +504,18 @@ static void* Build() {
     Put(left, p.views, {kEdge, 0, 12, 0});
     p.list = New("ScrollBox");
     Put(left, p.list, {}, Fill, VFill, 1);
+    p.filters = New("HorizontalBox");
+    Put(p.filters, p.maxPing = Button(L" ", ui::FilterPing), {0, 0, 12, 0}, Left, Middle);
+    for (auto& [t, on, w] :
+         {std::tuple{lang::T(L"servers.filter.full", L"Not full"), s.notFull, &p.notFull},
+          std::tuple{lang::T(L"servers.filter.empty", L"Has players"), s.hasPlayers, &p.hasPlayers},
+          std::tuple{lang::T(L"servers.filter.locked", L"No password"), s.noPassword, &p.noPassword}}) {
+        Put(p.filters, Checkbox(on, true, w), {12, 0, 0, 0}, Left, Middle);
+        Put(p.filters, Words(t, "CSS_BodyText_C"), {10, 0, 12, 0}, Left, Middle);
+    }
+    Put(p.filters, Input(ui::FieldSearch, lang::T(L"servers.hint.search", L"Search"), p.fixed, 38), {12, 0, 0, 0}, Fill,
+        Middle, 1);
+    Put(left, p.filters, {0, 8, 12, 0});
     p.address = Sized(Input(ui::FieldAddress, lang::T(L"servers.hint.address", L"Address"), p.fixed), 320, 0);
     Put(below, p.address, {0, 8, 8, 8}, Left, Middle);
     p.add = Button(lang::T(L"servers.btn.add", L"ADD"), ui::Add);
@@ -489,6 +531,9 @@ static void* Build() {
     Put(right, p.title, {0, 0, 0, 16});
     p.side = New("VerticalBox");
     Put(right, p.side, {}, Fill, VFill, 1);
+    p.menu = New("Overlay");
+    p.menuSlot = Place(p.root, p.menu, 0, 0, 0, 0, 0, 0, 0, 0);
+    Ask(p.menuSlot, "SetAutoSize", true);
     p.veil = New("Overlay");
     p.window = New("Overlay");
     void* blur = New("BackgroundBlur");
@@ -500,6 +545,74 @@ static void* Build() {
     Place(p.root, p.veil, 0, 0, 0, 0, 0, 0, 1, 1);
     p.over = p.root;
     return p.root;  // without a parent the game throws it away
+}
+
+// the edge between two columns moves, the others stay put
+static std::array<float, 4> Moved(std::array<float, 4> c, int edge, float by) {
+    const size_t i = size_t(edge);
+    const float all = c[0] + c[1] + c[2] + c[3];
+    by = std::min(by, c[i] - ui::kNarrow);
+    by = std::max(by, i ? ui::kNarrow - c[i - 1] : all - ui::kAllColumns);
+    c[i] -= by;
+    if (i) c[i - 1] += by;
+    return c;
+}
+
+static void CloseMenu() {
+    std::erase_if(p.buttons, [](auto& b) { return b.second == ui::Pin; });
+    Ask(p.menu, "ClearChildren");
+}
+
+static float Unit() {
+    RECT r{0, 0, 1920, 1080};
+    GetClientRect(g_window, &r);
+    return std::max(1920.f / float(std::max(1L, r.right)), 1080.f / float(std::max(1L, r.bottom)));
+}
+
+static void OpenMenu() {
+    const auto d = std::exchange(drag::g_now, {});
+    CloseMenu();
+    if (Hosting() || Asking() || !drag::Over(p.list, d.x, d.from)) return;
+    const auto row = std::find_if(p.buttons.begin(), p.buttons.end(),
+                                  [&](auto& b) { return b.second >= ui::Server && drag::Over(b.first, d.x, d.from); });
+    if (row == p.buttons.end()) return;
+    Click(row->second);
+    const bool on = g_ui.known[size_t(g_ui.s.server)].saved;
+    void* pin = Words(on ? lang::T(L"servers.unpin", L"Unpin") : lang::T(L"servers.pin", L"Pin"), "CSS_BodyText_C");
+    Put(p.menu, Sized(Paper(Plate(pin, ui::Pin, false, 40), {4, 4, 4, 4}), 180, 0));
+
+    struct {
+        double x, y;
+    } at{(d.x - drag::Box(p.root)[0]) * Unit(), (d.from - drag::Box(p.root)[1]) * Unit()};
+
+    Ask(p.menuSlot, "SetPosition", at);
+}
+
+static void Resize() {
+    static std::array<float, 4> from;
+    auto& d = drag::g_now;
+    auto& s = g_ui.s;
+    if (!std::exchange(d.looked, true)) {
+        if (!drag::Over(p.menu, d.x, d.from)) CloseMenu();
+        from = s.columns;
+        for (int i = 0; i < 4 && !Hosting() && !Asking(); ++i)
+            if (drag::Over(p.grips[size_t(i)], d.x, d.from)) d.row = i;
+    }
+    if (d.row < 0) {
+        d = {};
+        return;
+    }
+    s.columns = Moved(from, d.row, float(d.across - d.x) * Unit());
+    for (size_t i = 0; i < 4; ++i) {
+        Ask(p.heads[i], "SetWidthOverride", s.columns[i] + (i == 3 ? 24 : 0));
+        for (void* c : p.cells[i]) Ask(c, "SetWidthOverride", s.columns[i]);
+    }
+    if (!d.up) return;
+    d = {};
+    std::wstring t;
+    for (float c : s.columns) t += std::to_wstring(int(c)) + L" ";
+    WritePrivateProfileStringW(L"Browser", L"Columns", t.c_str(), MainIni().c_str());
+    g_mainStamp = Stamp(MainIni());
 }
 
 static bool Clicked(void* button) {
@@ -550,6 +663,7 @@ static void Questions(void* root) {
 
 static void Left() {
     const bool was = std::exchange(p.mods, false);
+    if (p.active) CloseMenu();
     if ((std::exchange(p.active, false) || was) && Asking()) Click(ui::No);
 }  // another tab: forget any open question
 
@@ -560,16 +674,19 @@ static void Tick() {
     if (came && GetTickCount64() - g_ui.refreshed > 5000) RefreshServers();
     for (auto* all : {&p.fixed, &p.fields})
         for (auto& f : *all) Sync(f);
+    auto check = [](void* w, bool on, int id) {
+        if (w && Ask(w, "IsChecked").get<bool>(0) != on) Click(id);
+    };
     for (int id : std::exchange(g_clicked, {})) {
-        if (id <= ByPing && id >= ByName) {
-            g_down = id == g_sort && !g_down;
-            g_sort = id;
-        } else
-            Click(id);
+        Click(id);
+        CloseMenu();
     }
-    if (p.isPublic && Ask(p.isPublic, "IsChecked").get<bool>(0) != s.isPublic) Click(ui::HostPublic);
-    if (p.direct && Ask(p.direct, "IsChecked").get<bool>(0) != s.direct) Click(ui::HostDirect);
-    if (p.open && Ask(p.open, "IsChecked").get<bool>(0) != s.open) Click(ui::HostOpen);
+    check(p.isPublic, s.isPublic, ui::HostPublic);
+    check(p.direct, s.direct, ui::HostDirect);
+    check(p.open, s.open, ui::HostOpen);
+    check(p.notFull, s.notFull, ui::FilterFull);
+    check(p.hasPlayers, s.hasPlayers, ui::FilterEmpty);
+    check(p.noPassword, s.noPassword, ui::FilterLocked);
     if (p.most) {
         if (std::exchange(p.fresh, false)) {
             Ask(p.most, "SetMinValue", 2.0);
@@ -584,12 +701,14 @@ static void Tick() {
             while (s.maxPlayers != to) Click(s.maxPlayers < to ? ui::HostMore : ui::HostLess);
         }
     }
-    std::wstring key = !Hosting() ? L"servers" + std::to_wstring(g_sort) + (g_down ? L"-" : L"+")
+    std::wstring key = !Hosting() ? L"servers" + std::to_wstring(s.sort) + (s.down ? L"-" : L"+") + L"<" +
+                                        std::to_wstring(s.maxPing) + (s.notFull ? L"f" : L"") +
+                                        (s.hasPlayers ? L"e" : L"") + (s.noPassword ? L"p" : L"") + s.search
                        : s.asList ? L"maps"
                                   : L"cards" + std::to_wstring(Columns());
     if (!Hosting())
         for (auto& k : g_ui.known) {
-            key += L"|" + Wide(k.a.host) + std::to_wstring(k.a.port);
+            key += L"|" + Wide(k.a.host) + std::to_wstring(k.a.port) + (k.saved ? L"s" : L"");
             if (k.ok)
                 key += Wide(k.info.name) + L"/" + Wide(k.info.map) + L"/" + std::to_wstring(k.info.players) + L"/" +
                        std::to_wstring(k.info.max) + L"/" + std::to_wstring(k.info.ping) +
@@ -601,27 +720,42 @@ static void Tick() {
         p.listKey = key;
         FillList();
         const bool h = Hosting();
-        for (void* w : {p.head, p.address, p.add, p.refresh, p.host}) Show(w, !h);
+        for (void* w : {p.head, p.filters, p.address, p.add, p.refresh, p.host}) Show(w, !h);
+        Say(p.maxPing, "SetButtonText",
+            s.maxPing ? lang::T(L"servers.col.ping", L"PING") + (L" < " + std::to_wstring(s.maxPing))
+                      : lang::T(L"servers.filter.any_ping", L"ANY PING"));
+        for (auto& [id, w] : p.arrows) {
+            struct {
+                double x, y;
+            } way{1, s.down ? -1. : 1.};
+
+            Show(w, id == s.sort, NoHit);
+            Ask(w, "SetRenderScale", way);
+        }
         Show(p.back, h);
         Show(p.views, h && Cards());
         for (auto& [w, id] : p.buttons)
-            if (id <= ByPing && id >= ByName)
-                Mark(w, id == g_sort);
-            else if (id == ui::HostList || id == ui::HostGrid)
-                Mark(w, id == (s.asList ? ui::HostList : ui::HostGrid));
+            if (id == ui::HostList || id == ui::HostGrid) Mark(w, id == (s.asList ? ui::HostList : ui::HostGrid));
     } else
         for (auto& [w, id] : p.buttons)
             if (id >= ui::Server) Choose(w, id == (Hosting() ? ui::Map + s.map : ui::Server + s.server));
+    for (auto& [w, id] : p.buttons)
+        if (id >= ui::SortName && id <= ui::SortPing) {
+            const bool over = Ask(w, "IsHovered").get<bool>(0);
+            Ask(w, "SetRenderOpacity", over ? 0.4f : 0.f);
+            Ask(p.titles[id], "SetRenderOpacity", over || id == s.sort ? 1.f : 0.6f);
+        }
     if (Hosting())
         key = std::wstring(L"host") + (s.isPublic ? L"1" : L"0") + (s.hosting ? L"1" : L"0") +
               std::to_wstring(s.difficulty);
     else {
         key = std::to_wstring(s.server) + s.serverTitle + L"|" + s.serverAbout + (s.canJoin ? L"j" : L"") +
-              (s.canForget ? L"f" : L"") + (s.needsPassword ? L"p" : L"") + (s.inSession ? L"s" : L"");
+              (s.needsPassword ? L"p" : L"") + (s.inSession ? L"s" : L"");
         for (auto& m : s.serverMods) key += L"|" + m;
         if (s.server >= 0 && s.server < int(g_ui.known.size())) {
-            if (g_ui.known[size_t(s.server)].direct) key += L"|d";
-            for (auto& m : g_ui.known[size_t(s.server)].info.mods)
+            const Known& k = g_ui.known[size_t(s.server)];
+            key += std::wstring(k.direct ? L"|d" : L"|");
+            for (auto& m : k.info.mods)
                 if (const Mod* x = needs::Find(Wide(m.id))) key += L"|" + x->version;
         }
     }
@@ -655,6 +789,10 @@ static bool Open(int id) {
 // the row under the mouse follows it
 static void Drag() {
     auto& d = drag::g_now;
+    if (!d.down && !d.up && !d.right) return;
+    if (Ready() && At<uint64_t>(g.header, off::TabsActive) == N("UnchainedServers"))
+        return d.right ? servers::OpenMenu() : servers::Resize();
+    d.right = false;
     if (!d.down && !d.up) return;
     if (!Ready() || At<uint64_t>(g.header, off::TabsActive) != N("UnchainedMods") || g_session.on ||
         servers::Asking()) {

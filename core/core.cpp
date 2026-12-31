@@ -1141,6 +1141,7 @@ static LRESULT CALLBACK hkWndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_LBUTTONDOWN:
         case WM_LBUTTONDBLCLK:
         case WM_LBUTTONUP:
+        case WM_RBUTTONDOWN:
         case WM_MOUSEMOVE:
             page::drag::Mouse(msg, wp, lp);
             break;

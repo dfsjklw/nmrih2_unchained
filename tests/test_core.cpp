@@ -1915,15 +1915,15 @@ int wmain(int argc, wchar_t** argv) {
                     using V = std::vector<int>;
                     namespace sv = page::servers;
                     auto by = [](int what, bool down) {
-                        sv::g_sort = what;
-                        sv::g_down = down;
+                        g_ui.s.sort = what;
+                        g_ui.s.down = down;
                         return sv::Order();
                     };
-                    Check(by(sv::ByPing, false) == V{2, 3, 0, 1} && by(sv::ByPing, true) == V{0, 3, 2, 1} &&
-                              by(sv::ByName, false) == V{2, 0, 3, 1} && by(sv::ByMap, false) == V{3, 2, 0, 1} &&
-                              by(sv::ByPlayers, true) == V{2, 0, 3, 1},
+                    Check(by(ui::SortPing, false) == V{2, 3, 0, 1} && by(ui::SortPing, true) == V{0, 3, 2, 1} &&
+                              by(ui::SortName, false) == V{2, 0, 3, 1} && by(ui::SortMap, false) == V{3, 2, 0, 1} &&
+                              by(ui::SortPlayers, true) == V{2, 0, 3, 1},
                           "servers sort by any column, silent ones last");
-                    by(sv::ByPing, false);
+                    by(ui::SortPing, false);
                     g_ui.known = had;
                 }
                 auto click = [](void* b) {
@@ -2172,7 +2172,7 @@ int wmain(int argc, wchar_t** argv) {
             EndSession("test");
             SetEnabled(*move, false);
             far2.Stop();
-            Click(ui::Forget);
+            Click(ui::Pin);
             fs::remove_all(theirDir, ec);
             g_ui.s.server = 0;
             UpdateState();
@@ -2200,6 +2200,81 @@ int wmain(int argc, wchar_t** argv) {
                     }
                 return false;
             };
+            {
+                using page::servers::Order;
+                auto& s = g_ui.s;
+                const auto before = std::exchange(v, {});
+                const auto was = s;
+                auto a = listed(76561198000000101, "Beta", false), b = listed(76561198000000102, "alpha", false),
+                     c = listed(76561198000000103, "Gamma", false);
+                a.info.players = 3;
+                b.info.players = 8;
+                b.info.ping = 120;
+                c.info.password = true;
+                c.info.map = "Lighthouse";
+                c.info.ping = 9;
+                Listed({a, b, c});
+                auto names = [&] {
+                    std::string r;
+                    for (int i : Order()) r += v[size_t(i)].info.name.substr(0, 1);
+                    return r;
+                };
+                Check(names() == "GBa", "servers by ping");
+                Click(ui::SortPing);
+                Check(names() == "aBG", "and the other way round");
+                Click(ui::SortPlayers);
+                Check(names() == "aBG", "the fullest come first");
+                Click(ui::SortName);
+                Check(names() == "aBG" && !s.down, "by name");
+                Click(ui::FilterFull);
+                Check(names() == "BG", "full ones hidden");
+                Click(ui::FilterEmpty);
+                Check(names() == "B", "empty ones too");
+                Click(ui::FilterFull);
+                Click(ui::FilterEmpty);
+                Click(ui::FilterLocked);
+                Check(names() == "aB", "and those with a password");
+                Click(ui::FilterLocked);
+                Click(ui::FilterPing);
+                Check(names() == "BG" && s.maxPing == 50, "and slow ones");
+                for (int want : {100, 150, 250, 0}) {
+                    Click(ui::FilterPing);
+                    Check(s.maxPing == want, "the next limit");
+                }
+                s.search = L"light";
+                Check(names() == "G", "search looks at the map");
+                s.search = L"ALPHA";
+                Check(names() == "a", "and the name");
+                s.search.clear();
+                pick("Beta");
+                Click(ui::Pin);
+                Check(names() == "BaG", "a pinned one is on top");
+                Click(ui::SortName);
+                Check(names() == "BGa", "however they are sorted");
+                Listed({});
+                Pump(300);
+                UpdateState();
+                Check(v.size() == 1 && !v[0].ok && TitleOf(v[0]) == L"Beta", "it stays when it's off, by name");
+                v.clear();
+                LoadServers();
+                Check(v.size() == 1 && v[0].saved && TitleOf(v[0]) == L"Beta" &&
+                          v[0].a.host == p2p::Host(76561198000000101),
+                      "and after a restart");
+                std::ofstream(HostFile(L"servers.txt")) << "# old\n10.0.0.1:7777\r\n\nnonsense?\n";
+                v.clear();
+                LoadServers();
+                Check(v.size() == 1 && v[0].saved && TitleOf(v[0]) == L"10.0.0.1", "files of older versions still work");
+                const auto wide = page::servers::Moved({230, 260, 130, 100}, 1, -50);
+                Check(wide[0] == 180 && wide[1] == 310 && wide[2] == 130, "an edge moves only its two columns");
+                Check(page::servers::Moved({230, 260, 130, 100}, 2, 500)[2] == ui::kNarrow &&
+                          page::servers::Moved({230, 260, 130, 100}, 0, -900)[0] == 510,
+                      "and stops before one disappears");
+                v = before;
+                s = was;
+                SaveServers();
+                for (auto* k : {L"Sort", L"Descending", L"MaxPing", L"NotFull", L"HasPlayers", L"NoPassword"})
+                    WritePrivateProfileStringW(L"Browser", k, nullptr, MainIni().c_str());
+            }
             Listed({listed(76561198000000101, "Far", false), listed(76561198000000102, "Long", true)});
             UpdateState();
             Check(v.size() == had + 2 && g_ui.s.server == mine2 && ShowAddress(v.back().a) == L"Steam",
@@ -2231,7 +2306,7 @@ int wmain(int argc, wchar_t** argv) {
             UpdateState();
         }
         other.Stop();
-        Click(ui::Forget);
+        Click(ui::Pin);
         At<uint8_t>(owner, off::LocalRole) = 3;
         SetEnabled(*plug, false);
         SetEnabled(*move, true);
