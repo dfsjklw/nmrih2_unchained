@@ -148,7 +148,7 @@ inline std::string FormatConfigIni(const Settings& s) {
     std::snprintf(
         buf, sizeof(buf),
         "; custom-difficulty configuration file (used when UseConfigFile=1 in mod settings)\n"
-        "; Edit values below and type !diff in chat or toggle settings to reload.\n"
+        "; Edit values below: auto-reloads within ~5s, on map change, or immediately via !diff in chat.\n"
         "\n"
         "[Settings]\n"
         "LootOverride=%d\n"
