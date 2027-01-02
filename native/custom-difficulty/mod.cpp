@@ -20,6 +20,8 @@ using AttrChangeFn = void (*)(void*, const void*, float*);
 
 struct LiveSet {
     int objIndex = -1;
+    bool applied = false;
+    bool reported = false;
     TrackedSet state;
 };
 
@@ -31,7 +33,8 @@ static std::map<void*, LiveSet> g_sets;
 static ULONGLONG g_nextScan = 0;
 static ULONGLONG g_nextCfgCheck = 0;
 static std::filesystem::file_time_type g_cfgMtime{};
-static bool g_hasCfgMtime = false;
+static uintmax_t g_cfgSize = 0;
+static bool g_hasCfgStat = false;
 static AttrChangeFn oCurrent = nullptr;
 static AttrChangeFn oBase = nullptr;
 
@@ -56,11 +59,12 @@ static bool IsLiveGlobalSet(void* o) {
     return At<void*>(o, 0) == static_cast<void*>(Base() + off::GlobalCurrent.vtable);
 }
 
-static LiveSet& Track(void* set, bool& wasNew) {
+static LiveSet& Track(void* set) {
+    const int curIdx = At<int>(set, off::ObjectIndex);
     auto [it, inserted] = g_sets.try_emplace(set);
-    wasNew = inserted;
-    if (inserted) {
-        it->second.objIndex = At<int>(set, off::ObjectIndex);
+    if (inserted || it->second.objIndex != curIdx) {
+        it->second = {};
+        it->second.objIndex = curIdx;
         it->second.state.Snapshot(static_cast<const char*>(set));
     }
     return it->second;
@@ -76,7 +80,18 @@ static bool GetConfigPath(std::filesystem::path& outPath) {
     return true;
 }
 
-static void ReadSettings() {
+static void RecordConfigStat(const std::filesystem::path& cfgPath) {
+    std::error_code ec1, ec2;
+    const auto mt = std::filesystem::last_write_time(cfgPath, ec1);
+    const auto sz = std::filesystem::file_size(cfgPath, ec2);
+    g_hasCfgStat = (!ec1 && !ec2);
+    if (g_hasCfgStat) {
+        g_cfgMtime = mt;
+        g_cfgSize = sz;
+    }
+}
+
+static bool ReadSettings(bool keepPreviousOnError = false) {
     Settings s;
     const bool wantFile = g_api->setting(g_self, "UseConfigFile", 1) != 0;
     std::filesystem::path cfgPath;
@@ -90,12 +105,14 @@ static void ReadSettings() {
                 out.write(text.data(), static_cast<std::streamsize>(text.size()));
                 out.flush();
                 g_api->log(g_self, "custom-difficulty: created default config.ini");
-                const auto mt = std::filesystem::last_write_time(cfgPath, ec);
-                g_hasCfgMtime = !ec;
-                if (!ec) g_cfgMtime = mt;
+                RecordConfigStat(cfgPath);
                 s.useConfigFile = true;
                 g_settings = s;
-                return;
+                return true;
+            }
+            if (keepPreviousOnError) {
+                g_api->log(g_self, "custom-difficulty: failed to create config.ini during reload, keeping previous settings");
+                return false;
             }
             g_api->log(g_self, "custom-difficulty: failed to create config.ini, falling back to UI settings");
         } else if (!ec && exists) {
@@ -103,21 +120,30 @@ static void ReadSettings() {
             if (in) {
                 std::ostringstream ss;
                 ss << in.rdbuf();
-                ParseConfigIni(ss.str(), s);
-                const auto mt = std::filesystem::last_write_time(cfgPath, ec);
-                g_hasCfgMtime = !ec;
-                if (!ec) g_cfgMtime = mt;
-                s.useConfigFile = true;
-                g_settings = s;
-                return;
+                if (!in.bad()) {
+                    ParseConfigIni(ss.str(), s);
+                    RecordConfigStat(cfgPath);
+                    s.useConfigFile = true;
+                    g_settings = s;
+                    return true;
+                }
+            }
+            if (keepPreviousOnError) {
+                g_api->log(g_self, "custom-difficulty: failed to open config.ini during reload, keeping previous settings");
+                return false;
             }
             g_api->log(g_self, "custom-difficulty: failed to open config.ini, falling back to UI settings");
         } else {
+            if (keepPreviousOnError) {
+                g_api->log(g_self, "custom-difficulty: failed to stat config.ini during reload, keeping previous settings");
+                return false;
+            }
             g_api->log(g_self, "custom-difficulty: failed to stat config.ini, falling back to UI settings");
         }
     }
+    if (keepPreviousOnError) return false;
     s.useConfigFile = false;
-    g_hasCfgMtime = false;
+    g_hasCfgStat = false;
     s.lootOverride = g_api->setting(g_self, "LootOverride", 1) != 0;
     s.ammoSpawn = F("AmmoSpawn", 1.0f);
     s.weaponSpawn = F("WeaponSpawn", 1.0f);
@@ -148,6 +174,7 @@ static void ReadSettings() {
     s.zombieSpeed = F("ZombieSpeed", 1.0f);
     s.logReport = g_api->setting(g_self, "LogReport", 0) != 0;
     g_settings = s;
+    return true;
 }
 
 static void DumpReport(const char* reason, bool printToScreen) {
@@ -212,11 +239,12 @@ static bool CheckConfigFileModified() {
     if (!g_settings.useConfigFile) return false;
     std::filesystem::path cfgPath;
     if (!GetConfigPath(cfgPath)) return false;
-    std::error_code ec;
-    const auto mt = std::filesystem::last_write_time(cfgPath, ec);
-    if (ec) return false;
-    if (!g_hasCfgMtime || mt != g_cfgMtime) {
-        ReadSettings();
+    std::error_code ec1, ec2;
+    const auto mt = std::filesystem::last_write_time(cfgPath, ec1);
+    const auto sz = std::filesystem::file_size(cfgPath, ec2);
+    if (ec1 || ec2) return false;
+    if (!g_hasCfgStat || mt != g_cfgMtime || sz != g_cfgSize) {
+        if (!ReadSettings(true)) return false;
         g_api->log(g_self, "custom-difficulty: reloaded modified config.ini");
         return true;
     }
@@ -230,6 +258,7 @@ static void RestoreTrackedSets() {
             continue;
         }
         it->second.state.RestoreAll(static_cast<char*>(it->first));
+        it->second.applied = false;
         ++it;
     }
 }
@@ -246,7 +275,10 @@ static void ScanAndSync(bool forceScan = false, bool forceApply = false) {
     }
 
     if (g_api && g_api->joined()) {
-        for (auto& [ptr, live] : g_sets) live.state.RestoreAll(static_cast<char*>(ptr));
+        for (auto& [ptr, live] : g_sets) {
+            live.state.RestoreAll(static_cast<char*>(ptr));
+            live.applied = false;
+        }
         return;
     }
 
@@ -256,33 +288,42 @@ static void ScanAndSync(bool forceScan = false, bool forceApply = false) {
     if (!shouldScan) {
         if (forceApply) {
             for (auto& [ptr, live] : g_sets) {
-                if (g_on)
+                if (g_on) {
                     live.state.ApplyAll(static_cast<char*>(ptr), g_settings);
-                else
+                    live.applied = true;
+                } else {
                     live.state.RestoreAll(static_cast<char*>(ptr));
+                    live.applied = false;
+                }
             }
         }
         return;
     }
     g_nextScan = now + (g_sets.empty() ? 1000 : 5000);
 
-    // Discover any live UKAttributeSet_Global instances (handles Beginner where no GE fires)
-    bool discoveredAny = false;
+    // Discover any live UKAttributeSet_Global instances (handles Beginner where no GE fires
+    // and ensures attributes untouched by difficulty GEs are applied even if hkBase ran first).
+    bool needInitReport = false;
     const int count = At<int>(Base(), off::ObjectCount);
     for (int i = 0; i < count; ++i) {
         void* o = Object(i);
         if (!IsLiveGlobalSet(o)) continue;
-        bool wasNew = false;
-        LiveSet& live = Track(o, wasNew);
-        if (wasNew) discoveredAny = true;
-        if (wasNew || forceApply) {
-            if (g_on)
+        LiveSet& live = Track(o);
+        if (g_on) {
+            if (!live.applied || forceApply) {
                 live.state.ApplyAll(static_cast<char*>(o), g_settings);
-            else
-                live.state.RestoreAll(static_cast<char*>(o));
+                live.applied = true;
+            }
+            if (!live.reported) {
+                live.reported = true;
+                needInitReport = true;
+            }
+        } else if (live.applied || forceApply) {
+            live.state.RestoreAll(static_cast<char*>(o));
+            live.applied = false;
         }
     }
-    if (g_on && g_settings.logReport && discoveredAny) DumpReport("match-init", false);
+    if (g_on && g_settings.logReport && needInitReport) DumpReport("match-init", false);
 }
 
 static void HandleAttrChange(void* set, const void* attr, float* newValue, bool isBase) {
@@ -294,8 +335,7 @@ static void HandleAttrChange(void* set, const void* attr, float* newValue, bool 
     const int idx = IndexFromOffset(propOff);
     if (idx < 0) return;
 
-    bool wasNew = false;
-    LiveSet& live = Track(set, wasNew);
+    LiveSet& live = Track(set);
     if (isBase) {
         // Keep BaseValue as pure vanilla so difficulty GEs compute from original values.
         live.state.RecordVanilla(propOff, *newValue, true);
@@ -312,7 +352,10 @@ static void HandleAttrChange(void* set, const void* attr, float* newValue, bool 
                           kAttrs[idx].name, incoming, applied);
             g_api->log(g_self, buf);
         }
-        if (wasNew) live.state.ApplyAll(static_cast<char*>(set), g_settings, propOff);
+        if (!live.applied) {
+            live.state.ApplyAll(static_cast<char*>(set), g_settings, propOff);
+            live.applied = true;
+        }
     } else {
         live.state.RecordVanilla(propOff, *newValue, false);
     }
