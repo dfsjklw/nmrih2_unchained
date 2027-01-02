@@ -1030,6 +1030,7 @@ static void HomeTick() {
     if (!since) {
         since = now;
         g_map.clear();
+        if (!g_host.running) g_host.next.clear();
     }
     if (dedicated::g_on && g_host.running && !g_autoHost && g_next.empty() && now - since > 5000) {
         since = now;  // nobody is here to start the next match

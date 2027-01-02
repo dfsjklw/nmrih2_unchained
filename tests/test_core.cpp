@@ -1636,6 +1636,15 @@ int wmain(int argc, wchar_t** argv) {
             Check(ApiNextMap(nullptr, "/Game/Maps/N/N") && leave() == L"/Game/Maps/N/N" && g_host.next.empty(),
                   "a map can be picked for it");
             Check(leave() == L"/Game/Maps/N/N", "and stays");
+            g_host.running = false;
+            Check(leave().empty() && leaves == 2, "alone, the game goes home after a match");
+            Check(ApiNextMap(nullptr, "/Game/Maps/N/N"), "a map can be picked alone too");
+            leave();
+            Check(leaves == 2 && g_host.next.empty(), "and opens instead");
+            const std::string here = std::exchange(g_map, {});
+            Check(!ApiNextMap(nullptr, "/Game/Maps/N/N") && g_host.next.empty(), "not on somebody else's server");
+            g_map = here;
+            g_host.running = true;
             g_host.since = GetTickCount64() - 31 * 60000;
             const std::wstring other = leave();
             Check(!other.empty() && other != L"/Game/Maps/N/N", "another one after half an hour");

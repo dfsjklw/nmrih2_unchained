@@ -90,7 +90,7 @@ static void Tick() {
         Ask(g_menu, "OnReturnToGame");
         if (!ChatCommand(L"/callvote")) SayToServer(L"/callvote");
     }
-    void* const pc = (g_host.running || g_session.on) && !AtTitle() ? LocalController() : nullptr;
+    void* const pc = (g_host.running || g_session.on || !g_map.empty()) && !AtTitle() ? LocalController() : nullptr;
     if (!pc || !(At<uint8_t>(pc, off::ShowMouseCursor) & 1)) {
         w = {};
         return;

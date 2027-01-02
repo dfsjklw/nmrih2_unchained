@@ -523,7 +523,7 @@ static void hkLeaveMap(void* gm) {
     const bool over = match && At<float>(match, off::MatchTimeLeft) <= 0 &&
                       At<uint64_t>(gm, off::ModeState) == At<uint64_t>(Base(), off::WaitingPostMatch);
     static bool busy;
-    if (busy || !over || !g_host.running) {
+    if (busy || !over || (!g_host.running && g_host.next.empty())) {
         oLeaveMap(gm);
         return;
     }
@@ -651,6 +651,7 @@ static void StopHosting() {
         if (!c.host) Gone(c);
     g_clients.clear();
     g_host.running = false;
+    g_host.next.clear();
     g_menuDirty = true;
 }
 
@@ -746,8 +747,9 @@ static void ApiClients(void*, void* context, void (*each)(void*, const Unchained
 }
 
 static bool ApiNextMap(void*, const char* path) {
-    if (g_host.running) g_host.next = Wide(path);
-    return g_host.running;
+    if (g_map.empty()) return false;
+    g_host.next = Wide(path);
+    return true;
 }
 
 static void ApiTell(void*, int client, const wchar_t* text) { Tell(client, text); }
