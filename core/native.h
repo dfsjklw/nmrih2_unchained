@@ -257,7 +257,8 @@ static void ChooseLast() {
     if (s.map < 0 || s.map >= int(g_ui.maps.size())) return;
     const auto* maps = &At<void*>(g_menu.options, off::LobbyMaps);
     const int count = At<int>(g_menu.options, off::LobbyMaps + 8);
-    if (!maps[0] || count <= 0 || count > 200) return;  // not there yet
+    // SetDifficulty dies while the home screen is closed, and the list can be full by then
+    if (!maps[0] || count <= 0 || count > 200 || !At<void*>(g_menu.options, off::LobbyChoice)) return;
     void* const* const list = static_cast<void* const*>(maps[0]);
     const std::wstring& last = g_ui.maps[size_t(s.map)].second;
     g_menu.chosen = true;

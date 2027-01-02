@@ -2808,6 +2808,9 @@ int wmain(int argc, wchar_t** argv) {
             g_ui.maps = {{L"A", L"/Game/Maps/A/A"}};
             g_ui.s.map = 0;
             native::ChooseLast();
+            Check(menu::map == &maps[1] && !native::g_menu.chosen, "a closed home screen is left alone");
+            At<void*>(options, off::LobbyChoice) = list;
+            native::ChooseLast();
             Check(menu::map == &maps[0] && native::g_menu.chosen, "and they start with the last map");
             {
                 static std::string heard;

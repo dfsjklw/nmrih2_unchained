@@ -188,8 +188,8 @@ constexpr int ConsoleInput = 0x78, ConsoleSuggestions = 0x108, EngineConsoleClas
               LocalPlayers = 0x38 /* UGameInstance */, VtConsoleOutput = 0x2d0, VtStartTyping = 0x2d8,
               VtConsoleState = 0x398, VtConsoleChar = 0x360, VtConsoleKey = 0x368, VtRegisterCommand = 0x80,
               VtFindCommand = 0xc8;
-constexpr int LobbyMaps = 0x5d8, MapTitle = 0x60, PreferenceText = 0x398,
-              PreferenceShown = 0x3d0;  // UKOptionsMenuWidget_PrivateLobbies: the maps on offer
+constexpr int LobbyMaps = 0x5d8, LobbyChoice = 0x510 /* null while the widget is closed */, MapTitle = 0x60,
+              PreferenceText = 0x398, PreferenceShown = 0x3d0;  // UKOptionsMenuWidget_PrivateLobbies: the maps on offer
 constexpr int RootWidget = 0x30 /* UWidgetTree */, WidgetSlot = 0x30 /* UWidget */;
 
 // A match. The game state of a world, and in it the players, how far it is and what the early ones left.
